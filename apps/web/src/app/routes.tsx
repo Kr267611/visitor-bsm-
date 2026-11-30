@@ -6,6 +6,7 @@ import { DesignationsPage } from '../admin/DesignationsPage';
 import { PremisesPage } from '../admin/PremisesPage';
 import { PremisesPosterPage } from '../admin/PremisesPosterPage';
 import { UsersPage } from '../admin/UsersPage';
+import { AccessPage } from '../admin/AccessPage';
 import { useAuth } from '../auth/AuthProvider';
 import { LoginPage } from '../auth/LoginPage';
 import { PasswordPage } from '../auth/PasswordPage';
@@ -133,6 +134,7 @@ export function AppRoutes() {
           <Route index element={<Navigate to="/" replace />} />
           <Route element={<Allow module="users" />}>
             <Route path="users" element={<UsersPage />} />
+            <Route path="access" element={<AccessPage />} />
           </Route>
           <Route element={<Allow module="premises" />}>
             <Route path="premises" element={<PremisesPage />} />
