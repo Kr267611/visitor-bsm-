@@ -1,4 +1,4 @@
-import type { Profile, Role } from '@visitor/shared';
+import { DESK_FEED_MODULES, hasAny, type Profile, type Role } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
@@ -8,8 +8,6 @@ import { useModules } from '../auth/RequireModule';
 import { LiveSiteProvider, useLiveOptional } from '../desk/LiveSiteContext';
 import { popupState, useRequestAlerts } from '../desk/requestAlerts';
 import { initials, ROLE_LABEL } from './Page';
-
-const DESK_ROLES: Role[] = ['reception', 'security', 'guard', 'admin'];
 
 interface MenuLinkProps {
   to: string;
@@ -124,6 +122,8 @@ function Shell() {
   const has = useFeature();
   const { modules } = useModules();
   const can = (m: (typeof modules)[number]) => modules.includes(m);
+  // The gate screens share one live feed; the plan's dashboard feature switches it on.
+  const gateDesk = has('dashboard') && hasAny(modules, DESK_FEED_MODULES);
   const [open, setOpen] = useState(false);
   const role = user?.role as Role;
   const close = () => setOpen(false);
@@ -131,7 +131,8 @@ function Shell() {
   const data = live?.query.data;
   const approvals = data ? data.pending.length + data.needsCall.length : undefined;
   const navigate = useNavigate();
-  const alerts = useRequestAlerts(data, () => navigate('/desk/pending'));
+  // Only people who decide requests are told about new ones.
+  const alerts = useRequestAlerts(can('approvals') ? data : undefined, () => navigate('/desk/pending'));
   const businessName = profile.data?.business?.name;
 
   return (
@@ -155,26 +156,29 @@ function Shell() {
         </div>
         {profile.data && <PremisesSwitcher profile={profile.data} />}
         <nav aria-label="Main">
-          {can('desk') && has('dashboard') && (
+          {gateDesk && (
             <MenuGroup title="Gate desk">
-              {role !== 'guard' && <MenuLink to="/dashboard" label="Dashboard" onPick={close} />}
-              <MenuLink to="/desk/pending" label="Awaiting approval" count={approvals} urgent={!!data?.needsCall.length} onPick={close} />
-              <MenuLink to="/desk/expected" label="Expected" count={data?.expected.length} onPick={close} />
-              <MenuLink to="/desk/inside" label="Inside" count={data?.inside.length} onPick={close} />
-              <MenuLink to="/desk/register" label="Gate register" onPick={close} />
-              <AlertControls sound={alerts.sound} setSound={alerts.setSound} />
+              {can('dashboard') && <MenuLink to="/dashboard" label="Dashboard" onPick={close} />}
+              {can('approvals') && (
+                <MenuLink to="/desk/pending" label="Awaiting approval" count={approvals} urgent={!!data?.needsCall.length} onPick={close} />
+              )}
+              {can('desk') && <MenuLink to="/desk/expected" label="Expected" count={data?.expected.length} onPick={close} />}
+              {can('desk') && <MenuLink to="/desk/inside" label="Inside" count={data?.inside.length} onPick={close} />}
+              {can('register') && <MenuLink to="/desk/register" label="Gate register" onPick={close} />}
+              {can('approvals') && <AlertControls sound={alerts.sound} setSound={alerts.setSound} />}
             </MenuGroup>
           )}
           {can('visitors') && (
             <MenuGroup title="My visitors">
               <MenuLink to="/my" end label="Visitor list" onPick={close} />
-              {role !== 'security' && has('invites') && <MenuLink to="/my/invite" label="New invite" onPick={close} />}
+              {has('invites') && <MenuLink to="/my/invite" label="New invite" onPick={close} />}
               <MenuLink to="/my/backup" label="Backup person" onPick={close} />
             </MenuGroup>
           )}
           {(can('users') || can('premises') || can('departments') || can('devices')) && (
             <MenuGroup title="Admin">
               {can('users') && <MenuLink to="/admin/users" label="Users" onPick={close} />}
+              {can('users') && <MenuLink to="/admin/access" label="Access" onPick={close} />}
               {can('premises') && <MenuLink to="/admin/premises" label="Premises & gates" onPick={close} />}
               {can('departments') && <MenuLink to="/admin/departments" label="Departments" onPick={close} />}
               {can('departments') && <MenuLink to="/admin/designations" label="Designations" onPick={close} />}
@@ -207,11 +211,9 @@ function Shell() {
 
       {/* Phones: the main pages one tap away, in a round bar at the bottom. */}
       <nav aria-label="Quick menu" className="bottom-bar">
-        {can('desk') && has('dashboard') && role !== 'guard' && (
-          <BottomLink to="/dashboard" label="Home" icon="home" onPick={close} />
-        )}
-        {can('desk') && has('dashboard') && (
-          <BottomLink to="/desk" label="Gate desk" icon="gate" count={approvals} onPick={close} />
+        {gateDesk && can('dashboard') && <BottomLink to="/dashboard" label="Home" icon="home" onPick={close} />}
+        {gateDesk && hasAny(modules, ['approvals', 'desk', 'register']) && (
+          <BottomLink to="/desk" label="Gate desk" icon="gate" count={can('approvals') ? approvals : undefined} onPick={close} />
         )}
         {can('visitors') && <BottomLink to="/my" label="My visitors" icon="people" onPick={close} />}
         <button
@@ -235,12 +237,12 @@ function Shell() {
 
 export function Layout() {
   const { user, premisesId } = useAuth();
+  const { modules } = useModules();
   // A premises change also needs a new live connection for that premises.
-  return user && DESK_ROLES.includes(user.role) ? (
-    <LiveSiteProvider key={premisesId ?? 'default'}>
+  const has = useFeature();
+  return (
+    <LiveSiteProvider key={premisesId ?? 'default'} enabled={!!user && has('dashboard') && hasAny(modules, DESK_FEED_MODULES)}>
       <Shell />
     </LiveSiteProvider>
-  ) : (
-    <Shell />
   );
 }

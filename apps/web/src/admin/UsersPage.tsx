@@ -1,6 +1,7 @@
 import {
   ApiError,
   MODULE_LABEL,
+  MODULES,
   PASSWORD_MIN,
   ROLE_MODULES,
   type AdminUser,
@@ -17,6 +18,7 @@ import { errorMessage, useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { EmptyState, PageHeader, ROLE_LABEL } from '../ui/Page';
 import { rowsFromCsv, TEMPLATE_CSV } from './csv';
+import { modulesToSave, ticksFor } from './moduleTicks';
 
 const ROLES: { value: Exclude<Role, 'super_admin'>; label: string }[] = [
   { value: 'employee', label: 'Employee' },
@@ -33,17 +35,6 @@ const formatLastLogin = (iso: string | null) =>
     ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : 'never';
 
-/** Ticks shown for a user: no ticks saved means everything the role allows. */
-const ticksFor = (role: Role, saved: readonly Module[]) => {
-  const allowed = ROLE_MODULES[role] ?? [];
-  return saved.length ? allowed.filter((m) => saved.includes(m)) : [...allowed];
-};
-
-/** What we save: everything ticked is stored as "no narrowing" (empty list). */
-const modulesToSave = (role: Role, ticks: Module[]) => {
-  const allowed = ROLE_MODULES[role] ?? [];
-  return allowed.every((m) => ticks.includes(m)) ? [] : allowed.filter((m) => ticks.includes(m));
-};
 
 interface FormState {
   name: string;
@@ -119,7 +110,6 @@ function UserForm({
     : designations.length
       ? 'None'
       : 'No designations in this department';
-  const roleModules = ROLE_MODULES[form.role] ?? [];
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
   async function save(event: FormEvent) {
@@ -280,11 +270,11 @@ function UserForm({
       <fieldset className="stack">
         <legend>Module access</legend>
         <p className="muted small">
-          Only ticked modules appear in this user&apos;s menu, and the server refuses the rest. The role sets what can be
-          ticked.
+          Only ticked modules appear in this user&apos;s menu, and the server refuses the rest. Choosing a role sets
+          its usual ticks; you can change any of them.
         </p>
         <div className="module-grid">
-          {roleModules.map((m) => {
+          {MODULES.map((m) => {
             const locked = isSelf && m === 'users';
             return (
               <label key={m} className="row">

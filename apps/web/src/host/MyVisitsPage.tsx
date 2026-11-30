@@ -20,7 +20,7 @@ export function MyVisitsPage() {
   const { user } = useAuth();
   const has = useFeature();
   const visits = useQuery({ queryKey: ['visits', 'mine'], queryFn: () => api.visits.list({ scope: 'mine' }) });
-  const canInvite = user?.role !== 'security' && has('invites');
+  const canInvite = has('invites');
   const inviteButton = canInvite ? (
     <Link to="/my/invite" className="button-link">
       + New invite

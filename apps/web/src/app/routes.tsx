@@ -51,8 +51,18 @@ function Home() {
   return <Navigate to={homeForModules(user.role, modules)} replace />;
 }
 
-const Allow = ({ module }: { module: Module }) => (
-  <RequireModule module={module}>
+/** /desk opens the first gate page this person can use. */
+function DeskHome() {
+  const { modules, ready } = useModules();
+  if (!ready) return null;
+  if (modules.includes('approvals')) return <Navigate to="pending" replace />;
+  if (modules.includes('desk')) return <Navigate to="expected" replace />;
+  if (modules.includes('register')) return <Navigate to="register" replace />;
+  return <Navigate to="/" replace />;
+}
+
+const Allow = ({ module, anyOf }: { module?: Module; anyOf?: Module[] }) => (
+  <RequireModule module={module} anyOf={anyOf}>
     <Outlet />
   </RequireModule>
 );
@@ -90,23 +100,24 @@ export function AppRoutes() {
           </RequireRole>
         }
       >
-        <Route path="/dashboard" element={<Allow module="desk" />}>
-          <Route
-            index
-            element={
-              <RequireRole roles={['admin', 'reception', 'security']}>
-                <DashboardPage />
-              </RequireRole>
-            }
-          />
+        <Route path="/dashboard" element={<Allow module="dashboard" />}>
+          <Route index element={<DashboardPage />} />
         </Route>
-        <Route path="/desk" element={<Allow module="desk" />}>
-          <Route index element={<Navigate to="pending" replace />} />
-          <Route path="pending" element={<DeskPage key="pending" section="pending" />} />
-          <Route path="expected" element={<DeskPage key="expected" section="expected" />} />
-          <Route path="inside" element={<DeskPage key="inside" section="inside" />} />
-          <Route path="register" element={<RegisterPage />} />
-          <Route path="gate-pass/:id" element={<GatePassPage />} />
+        <Route path="/desk">
+          <Route index element={<DeskHome />} />
+          <Route element={<Allow module="approvals" />}>
+            <Route path="pending" element={<DeskPage key="pending" section="pending" />} />
+          </Route>
+          <Route element={<Allow module="desk" />}>
+            <Route path="expected" element={<DeskPage key="expected" section="expected" />} />
+            <Route path="inside" element={<DeskPage key="inside" section="inside" />} />
+          </Route>
+          <Route element={<Allow module="register" />}>
+            <Route path="register" element={<RegisterPage />} />
+          </Route>
+          <Route element={<Allow anyOf={['desk', 'register']} />}>
+            <Route path="gate-pass/:id" element={<GatePassPage />} />
+          </Route>
         </Route>
         <Route path="/my" element={<Allow module="visitors" />}>
           <Route index element={<MyVisitsPage />} />

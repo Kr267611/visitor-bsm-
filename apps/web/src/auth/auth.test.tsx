@@ -32,7 +32,8 @@ describe('login', () => {
     });
     renderApp('/login', server);
     await login(userEvent.setup());
-    expect(await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' })).toBeInTheDocument();
+    // Reception starts on the dashboard, the first screen in the menu.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
   });
 
   it('employee lands on own visits', async () => {

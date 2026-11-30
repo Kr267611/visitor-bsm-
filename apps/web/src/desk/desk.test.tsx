@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, Handlers, json, renderApp, signIn, USERS } from '../test/harness';
@@ -266,6 +266,26 @@ describe('desk pages', () => {
     renderApp('/desk/pending', s);
     await userEvent.setup().click(await within(main()).findByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(s.calls.some((c) => c.key === 'POST /visits/pe1/approve')).toBe(true));
+  });
+
+  it('approvals without the gate: approve on the pending list, gate pages refused', async () => {
+    signIn(USERS.guard);
+    const me = () => json(200, { delegateId: null, modules: ['approvals'], features: ['dashboard', 'visitor_desk'] });
+    renderApp('/desk/pending', server({ 'GET /me': me, 'GET /dashboard/live': () => json(200, { ...dashboard, needsCall: [] }) }));
+    expect(await within(main()).findByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    cleanup();
+    renderApp('/desk/expected', server({ 'GET /me': me }));
+    expect(await screen.findByText(/You do not have access to this page/)).toBeInTheDocument();
+  });
+
+  it('the gate without approvals: check-in, but no approve buttons', async () => {
+    signIn(USERS.guard);
+    const me = () => json(200, { delegateId: null, modules: ['desk'], features: ['dashboard', 'visitor_desk'] });
+    renderApp('/desk/expected', server({ 'GET /me': me }));
+    expect(await within(main()).findByRole('button', { name: 'Check-in' })).toBeInTheDocument();
+    cleanup();
+    renderApp('/desk/pending', server({ 'GET /me': me }));
+    expect(await screen.findByText(/You do not have access to this page/)).toBeInTheDocument();
   });
 
   it('security at the gate can check visitors out', async () => {

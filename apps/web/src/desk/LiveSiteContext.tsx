@@ -5,10 +5,13 @@ type LiveSite = ReturnType<typeof useLiveSite>;
 
 const LiveSiteContext = createContext<LiveSite | null>(null);
 
-/** One live connection for the whole side menu, not one per page. */
-export function LiveSiteProvider({ children }: { children: ReactNode }) {
-  const live = useLiveSite();
-  return <LiveSiteContext.Provider value={live}>{children}</LiveSiteContext.Provider>;
+/**
+ * One live connection for the whole side menu, not one per page.
+ * Always mounted, so the page does not remount when access loads; off for people without gate screens.
+ */
+export function LiveSiteProvider({ enabled = true, children }: { enabled?: boolean; children: ReactNode }) {
+  const live = useLiveSite(enabled);
+  return <LiveSiteContext.Provider value={enabled ? live : null}>{children}</LiveSiteContext.Provider>;
 }
 
 /** null for users outside the desk. */

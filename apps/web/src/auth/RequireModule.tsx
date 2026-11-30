@@ -1,4 +1,4 @@
-import { ROLE_MODULES, type Module, type Role } from '@visitor/shared';
+import { MODULES, ROLE_MODULES, type Module, type Role } from '@visitor/shared';
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useProfile } from '../ui/Layout';
@@ -16,7 +16,10 @@ export function useModules(): { modules: Module[]; ready: boolean } {
 }
 
 const PAGE: Record<Module, string> = {
-  desk: '/desk',
+  dashboard: '/dashboard',
+  approvals: '/desk/pending',
+  desk: '/desk/expected',
+  register: '/desk/register',
   visitors: '/my',
   users: '/admin/users',
   premises: '/admin/premises',
@@ -24,17 +27,15 @@ const PAGE: Record<Module, string> = {
   devices: '/admin/devices',
 };
 
-/** First page this person can open. Admins start on the dashboard, or on Users without the desk. */
+/** First page this person can open, in menu order. */
 export function homeForModules(role: Role, modules: Module[]): string {
   if (role === 'super_admin') return '/platform';
-  if (role === 'admin' && modules.includes('desk')) return '/dashboard';
-  if (role === 'admin' && modules.includes('users')) return PAGE.users;
-  const first = (['desk', 'visitors', 'users', 'premises', 'departments', 'devices'] as const).find((m) => modules.includes(m));
+  const first = MODULES.find((m) => modules.includes(m));
   return first ? PAGE[first] : '/account/password';
 }
 
-/** The page opens only when the admin has given this person the module. */
-export function RequireModule({ module, children }: { module: Module; children: ReactNode }) {
+/** The page opens only when the admin has given this person the module (or any one of `anyOf`). */
+export function RequireModule({ module, anyOf, children }: { module?: Module; anyOf?: Module[]; children: ReactNode }) {
   const { user } = useAuth();
   const location = useLocation();
   const { modules, ready } = useModules();
@@ -42,7 +43,8 @@ export function RequireModule({ module, children }: { module: Module; children: 
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
   }
-  if (!modules.includes(module)) {
+  const wanted = anyOf ?? (module ? [module] : []);
+  if (!wanted.some((m) => modules.includes(m))) {
     return ready ? (
       <p className="page-message" role="alert">
         You do not have access to this page. Ask your admin.

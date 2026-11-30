@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
+import { useModules } from '../auth/RequireModule';
 import { useLive } from './LiveSiteContext';
 import { DASHBOARD_KEY } from './useLiveSite';
 import { VisitRow } from './VisitRow';
@@ -198,15 +199,15 @@ function matches(visit: VisitSummary, search: string) {
 export function DeskPage({ section }: { section: DeskSection }) {
   const api = useApi();
   const { user } = useAuth();
+  const { modules } = useModules();
   const { query, connected } = useLive();
   const gates = useQuery({ queryKey: ['gates'], queryFn: () => api.gates.list() });
   const [gateId, setGateId] = useState(storedGate);
   const [search, setSearch] = useState('');
 
   // Whoever runs the gate checks visitors in and out and decides on requests.
-  const GATE_ROLES = ['guard', 'reception', 'security', 'admin'];
-  const canGate = !!user && GATE_ROLES.includes(user.role);
-  const canDecide = canGate;
+  const canGate = !!user && modules.includes('desk');
+  const canDecide = !!user && modules.includes('approvals');
 
   useEffect(() => {
     const list = gates.data;

@@ -8,7 +8,8 @@ const POLL_MS = 30_000;
 const RECONNECT_MS = 3_000;
 export const DASHBOARD_KEY = ['dashboard', 'live'];
 
-export function useLiveSite(): {
+/** The live gate feed. Off (no connection, no requests) when `enabled` is false. */
+export function useLiveSite(enabled = true): {
   query: ReturnType<typeof useQuery<LiveDashboard>>;
   connected: boolean;
 } {
@@ -17,6 +18,7 @@ export function useLiveSite(): {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     const socket = io(`${web.apiUrl}/live`, {
       transports: ['websocket'],
       // Fresh token on every reconnect.
@@ -45,12 +47,13 @@ export function useLiveSite(): {
       if (retry) clearTimeout(retry);
       socket.disconnect();
     };
-  }, [web, queryClient]);
+  }, [web, queryClient, enabled]);
 
   const query = useQuery<LiveDashboard>({
     queryKey: DASHBOARD_KEY,
     queryFn: () => web.client.dashboard.live(),
     refetchInterval: connected ? false : POLL_MS,
+    enabled,
   });
 
   return { query, connected };

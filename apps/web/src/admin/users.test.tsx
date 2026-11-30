@@ -102,8 +102,10 @@ describe('users panel', () => {
     await user.selectOptions(within(form).getByLabelText('Designation'), 'Manager');
     await user.type(within(form).getByLabelText('Password (at least 6 characters)'), '482915');
     const access = within(form).getByRole('group', { name: 'Module access' });
-    // Reception may have Gate desk and My visitors; both start ticked.
-    expect(within(access).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([true, true]);
+    // Every module can be ticked; reception starts with the gate screens and My visitors.
+    expect(within(access).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([
+      true, true, true, true, true, false, false, false, false,
+    ]);
     await user.click(within(access).getByLabelText('My visitors'));
     await user.click(within(form).getByRole('button', { name: 'Create user' }));
     await waitFor(() => expect(s.calls.some((c) => c.key === 'POST /admin/users')).toBe(true));
@@ -115,7 +117,7 @@ describe('users panel', () => {
       isHost: true,
       departmentId: 'd-mis',
       designation: 'Manager',
-      modules: ['desk'],
+      modules: ['dashboard', 'approvals', 'desk', 'register'],
       password: '482915',
     });
     expect(await screen.findByText('Ravi Kumar added.')).toBeInTheDocument();
@@ -128,10 +130,11 @@ describe('users panel', () => {
     await user.click(within(await rowOf('Alka Mishra')).getByRole('button', { name: 'Edit Alka Mishra' }));
     const form = screen.getByRole('form', { name: 'Edit Alka Mishra' });
     const access = within(form).getByRole('group', { name: 'Module access' });
-    await user.click(within(access).getByLabelText('Gate desk'));
+    const gateTicks = ['Approvals', 'Gate: check-in/out', 'Gate register'];
+    for (const label of gateTicks) await user.click(within(access).getByLabelText(label));
     await user.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Tick at least one module');
-    await user.click(within(access).getByLabelText('Gate desk'));
+    for (const label of gateTicks) await user.click(within(access).getByLabelText(label));
     await user.click(within(form).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(s.calls.some((c) => c.key === 'PATCH /admin/users/u2')).toBe(true));
     expect(s.calls.find((c) => c.key === 'PATCH /admin/users/u2')!.body).toMatchObject({ role: 'guard', modules: [] });
@@ -310,7 +313,22 @@ describe('module access in the menu and pages', () => {
     renderApp('/admin/users', s);
     await screen.findByRole('heading', { level: 1, name: 'Users' });
     const menu = screen.getByRole('navigation', { name: 'Main' });
-    await waitFor(() => expect(within(menu).getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Users']));
+    await waitFor(() => expect(within(menu).getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Users', 'Access']));
+  });
+
+  it('any module for anyone: an employee with Dashboard and Gate register', async () => {
+    signIn(USERS.employee);
+    const s = server({
+      'GET /me': () => json(200, { delegateId: null, modules: ['dashboard', 'register', 'visitors'], features: ['dashboard', 'invites'] }),
+      'GET /dashboard/live': () => json(200, { inside: [], expected: [], pending: [], needsCall: [] }),
+      'GET /visits': () => json(200, []),
+    });
+    renderApp('/my', s);
+    const menu = screen.getByRole('navigation', { name: 'Main' });
+    expect(await within(menu).findByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+    expect(within(menu).getByRole('link', { name: 'Gate register' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('link', { name: /Awaiting approval/ })).toBeNull();
+    expect(within(menu).queryByRole('link', { name: /Inside/ })).toBeNull();
   });
 
   it('a page outside your modules says so', async () => {
