@@ -4,7 +4,7 @@ import { effectiveModules, MODULES } from '@visitor/shared';
 import { z } from 'zod';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN } from '../auth/password';
 import { RequireFeature, RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
 import { audit } from '../audit/audit.service';
 import { ApiException } from '../common/api-exception';
 import { parseBody, requirePhone } from '../common/parse';
@@ -106,16 +106,32 @@ export class UsersController {
     }
   }
 
-  private async userOrThrow(id: string) {
-    const row = await this.db.user.findUnique({ where: { id }, select: USER_FIELDS });
+  /** Admins manage everyone; anyone else with Users manages only people at their own premises. */
+  private scope(me?: AuthUser): Prisma.UserWhereInput {
+    if (!me || me.role === 'admin') return {};
+    return { premises: { some: { premisesId: { in: me.premisesIds } } } };
+  }
+
+  private assertOwnPremises(me: AuthUser, ids: string[]) {
+    if (me.role === 'admin') return;
+    if (ids.some((id) => !me.premisesIds.includes(id))) {
+      throw new ApiException(403, 'FORBIDDEN', 'You can only add people to your own premises.');
+    }
+  }
+
+  private async userOrThrow(id: string, me?: AuthUser) {
+    const row = await this.db.user.findFirst({ where: { id, ...this.scope(me) }, select: USER_FIELDS });
     if (!row) throw notFound();
     return toUser(row);
   }
 
   @Get('users')
-  async list(@Query('q') q = '') {
+  async list(@CurrentUser() me: AuthUser, @Query('q') q = '') {
+    const search: Prisma.UserWhereInput = q
+      ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: { contains: q } }] }
+      : {};
     const rows = await this.db.user.findMany({
-      where: q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: { contains: q } }] } : {},
+      where: { AND: [search, this.scope(me)] },
       select: USER_FIELDS,
       orderBy: { name: 'asc' },
     });
@@ -127,6 +143,7 @@ export class UsersController {
     const businessId = tenantId();
     const { premisesIds, password: plain, ...data } = parseBody(userCreate, body);
     this.assertMayManage(me, data);
+    this.assertOwnPremises(me, premisesIds);
     const phone = requirePhone(data.phone);
     await this.assertPremises(premisesIds);
     await this.assertDepartment(data.departmentId);
@@ -156,8 +173,9 @@ export class UsersController {
   async update(@CurrentUser() me: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const businessId = tenantId();
     const { premisesIds, ...data } = parseBody(userUpdate, body);
-    const before = await this.userOrThrow(id);
+    const before = await this.userOrThrow(id, me);
     if (id !== me.id) this.assertMayManage(me, data, before);
+    if (premisesIds) this.assertOwnPremises(me, premisesIds);
     if (id === me.id) this.assertKeepsOwnAccess(me, data);
     if (premisesIds) await this.assertPremises(premisesIds);
     await this.assertDepartment(data.departmentId);
@@ -209,6 +227,7 @@ export class UsersController {
       }
       return [{ ...row, premisesId: premisesId! }];
     });
+    this.assertOwnPremises(me, rows.map((r) => r.premisesId));
     if (problems.length) {
       problems.sort((a, b) => a.line - b.line);
       throw new ApiException(422, 'VALIDATION_FAILED', `${problems.length} row(s) need fixing. Nothing was saved.`, {
@@ -289,7 +308,7 @@ export class UsersController {
   @HttpCode(204)
   async resetPassword(@CurrentUser() me: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { password: plain } = parseBody(z.object({ password }), body);
-    const target = await this.userOrThrow(id);
+    const target = await this.userOrThrow(id, me);
     if (id !== me.id) this.assertMayManage(me, {}, target);
     const passwordHash = await hashPassword(plain);
     const now = new Date();
@@ -302,6 +321,8 @@ export class UsersController {
     });
   }
 
+  /** Changes across the whole business: admins only, even for people who manage users. */
+  @Roles('admin')
   @Get('audit')
   auditLog(@Query('entity') entity?: string, @Query('entityId') entityId?: string) {
     return this.db.auditLog.findMany({

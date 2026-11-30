@@ -109,6 +109,35 @@ describe('module access per member', () => {
     await http().post('/admin/users').set(auth(t)).send({ ...base, name: 'Asha', phone: '9811100006', role: 'employee' }).expect(201);
   });
 
+  it('a non-admin with Users stays inside their own premises', async () => {
+    const { site, token } = await setup();
+    const other = await seedSite(ctx.prisma, 'Branch Two');
+    const hr = await seedUser(ctx.prisma, site.id, 'reception', { modules: ['users'] });
+    const t = await tokenFor(ctx, hr.id);
+    const there = await seedUser(ctx.prisma, other.site.id, 'employee', { name: 'Far Away' });
+    const base = { password: 'secret1', role: 'employee' };
+
+    // Cannot give themselves, or anyone, a premises they do not belong to.
+    await http().patch(`/admin/users/${hr.id}`).set(auth(t)).send({ premisesIds: [site.id, other.site.id] }).expect(403);
+    await http().post('/admin/users').set(auth(t)).send({ ...base, name: 'Puppet', phone: '9811100007', premisesIds: [other.site.id] }).expect(403);
+    await http().post('/admin/users').set(auth(t)).send({ ...base, name: 'Asha', phone: '9811100008', premisesIds: [site.id] }).expect(201);
+    // Members at other premises are not listed and cannot be changed.
+    const list = await http().get('/admin/users').set(auth(t)).expect(200);
+    expect(list.body.map((u: { name: string }) => u.name)).not.toContain('Far Away');
+    await http().patch(`/admin/users/${there.id}`).set(auth(t)).send({ name: 'Changed' }).expect(404);
+    await http().put(`/admin/users/${there.id}/password`).set(auth(t)).send({ password: 'secret2' }).expect(404);
+    // An admin still sees everyone.
+    const all = await http().get('/admin/users').set(auth(token)).expect(200);
+    expect(all.body.map((u: { name: string }) => u.name)).toContain('Far Away');
+  });
+
+  it('the audit log stays admin-only', async () => {
+    const { site, token } = await setup();
+    const hr = await seedUser(ctx.prisma, site.id, 'reception', { modules: ['users'] });
+    await http().get('/admin/audit').set(auth(await tokenFor(ctx, hr.id))).expect(403);
+    await http().get('/admin/audit').set(auth(token)).expect(200);
+  });
+
   it('members saved with desk keep dashboard, approvals and register', async () => {
     const { site } = await setup();
     const old = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['desk'] });
