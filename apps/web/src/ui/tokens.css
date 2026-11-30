@@ -509,3 +509,7 @@ textarea { resize: vertical; font: inherit; }
   .content { padding: 0; max-width: none; }
   .gate-pass { border: 1px solid #000; max-width: 100%; break-inside: avoid; }
 }
+
+/* New-request alerts in the side menu */
+.alert-controls { display: grid; gap: 2px; padding: 6px 14px 0; }
+.alert-controls .link { justify-self: start; padding: 2px 0; font-size: 0.82rem; }

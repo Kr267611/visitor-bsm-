@@ -1,11 +1,12 @@
 import type { Profile, Role } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { useModules } from '../auth/RequireModule';
 import { LiveSiteProvider, useLiveOptional } from '../desk/LiveSiteContext';
+import { popupState, useRequestAlerts } from '../desk/requestAlerts';
 import { initials, ROLE_LABEL } from './Page';
 
 const DESK_ROLES: Role[] = ['reception', 'security', 'guard', 'admin'];
@@ -49,6 +50,27 @@ function BottomLink({ to, label, icon, count, onPick }: { to: string; label: str
       <BottomIcon name={icon} />
       {!!count && <span className="bottom-count">{count}</span>}
     </NavLink>
+  );
+}
+
+/** Sound on or off for new requests, and the browser's permission for pop-ups. */
+function AlertControls({ sound, setSound }: { sound: boolean; setSound(on: boolean): void }) {
+  const [popup, setPopup] = useState(popupState);
+  return (
+    <div className="alert-controls">
+      <button type="button" className="link" aria-pressed={sound} onClick={() => setSound(!sound)}>
+        {sound ? 'Sound for new requests: on' : 'Sound for new requests: off'}
+      </button>
+      {popup === 'default' && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => void Notification.requestPermission().then(() => setPopup(popupState()))}
+        >
+          Allow pop-up alerts
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -108,6 +130,8 @@ function Shell() {
 
   const data = live?.query.data;
   const approvals = data ? data.pending.length + data.needsCall.length : undefined;
+  const navigate = useNavigate();
+  const alerts = useRequestAlerts(data, () => navigate('/desk/pending'));
   const businessName = profile.data?.business?.name;
 
   return (
@@ -138,6 +162,7 @@ function Shell() {
               <MenuLink to="/desk/expected" label="Expected" count={data?.expected.length} onPick={close} />
               <MenuLink to="/desk/inside" label="Inside" count={data?.inside.length} onPick={close} />
               <MenuLink to="/desk/register" label="Gate register" onPick={close} />
+              <AlertControls sound={alerts.sound} setSound={alerts.setSound} />
             </MenuGroup>
           )}
           {can('visitors') && (
