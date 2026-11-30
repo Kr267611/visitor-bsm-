@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
+import { useModules } from '../auth/RequireModule';
 import { EmptyState, PageHeader } from '../ui/Page';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -136,6 +137,9 @@ function MonthChart({ counts, year, currentMonth }: { counts: number[]; year: nu
 
 export function DashboardPage() {
   const api = useApi();
+  const { modules } = useModules();
+  // Links only to gate pages this person can open.
+  const gateHome = modules.includes('approvals') ? '/desk/pending' : modules.includes('desk') ? '/desk/expected' : null;
   const [period, setPeriod] = useState<StatsPeriod>('month');
   const stats = useQuery({
     queryKey: ['dashboard', 'stats', period],
@@ -179,7 +183,7 @@ export function DashboardPage() {
           title="Inside now"
           value={s.insideNow}
           hint={s.waitingNow ? `${s.waitingNow} waiting for approval` : 'Nobody waiting for approval'}
-          to={s.waitingNow ? '/desk/pending' : '/desk/inside'}
+          to={s.waitingNow ? (modules.includes('approvals') ? '/desk/pending' : undefined) : modules.includes('desk') ? '/desk/inside' : undefined}
           icon="inside"
           tone="blue"
         />
@@ -220,9 +224,11 @@ export function DashboardPage() {
       <section className="panel table-scroll" aria-label="Today's visitors">
         <div className="panel-head">
           <h2>Today's visitors</h2>
-          <Link to="/desk/pending" className="small">
-            Open gate desk
-          </Link>
+          {gateHome && (
+            <Link to={gateHome} className="small">
+              Open gate desk
+            </Link>
+          )}
         </div>
         {s.todayVisits.length ? (
           <table>

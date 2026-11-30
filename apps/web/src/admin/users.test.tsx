@@ -331,6 +331,16 @@ describe('module access in the menu and pages', () => {
     expect(within(menu).queryByRole('link', { name: /Inside/ })).toBeNull();
   });
 
+  it('someone who is not an admin cannot pick the Admin role', async () => {
+    signIn(USERS.reception);
+    renderApp('/admin/users', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['users'], features: [] }) }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: '+ New user' }));
+    const form = screen.getByRole('form', { name: 'New user' });
+    const roles = within(within(form).getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent);
+    expect(roles).not.toContain('Admin');
+    expect(roles).toContain('Employee');
+  });
+
   it('a page outside your modules says so', async () => {
     signIn(USERS.admin);
     renderApp('/admin/departments', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['users'], features: [] }) }));

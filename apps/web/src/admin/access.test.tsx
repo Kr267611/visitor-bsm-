@@ -106,6 +106,15 @@ describe('access page', () => {
     expect(within(row).queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
+  it('someone who is not an admin sees admin rows read-only', async () => {
+    signIn(USERS.reception);
+    renderApp('/admin/access', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['users'], features: ['dashboard'] }) }));
+    await screen.findByText('Deepak Mishra');
+    expect(box('Dashboard', 'Deepak Mishra')).toBeDisabled();
+    expect(within(rowOf('Deepak Mishra')).getByText('Only an admin can change an admin.')).toBeInTheDocument();
+    expect(box('Dashboard', 'Suresh Jain')).not.toBeDisabled();
+  });
+
   it('search narrows the list by name', async () => {
     signIn(USERS.admin);
     renderApp('/admin/access', server());

@@ -11,7 +11,7 @@ const KEY = ['admin', 'users'];
 const sameTicks = (a: readonly Module[], b: readonly Module[]) => a.length === b.length && a.every((m) => b.includes(m));
 
 /** One member's ticks. Changes stay on this row until Save or Undo. */
-function AccessRow({ person, isSelf }: { person: AdminUser; isSelf: boolean }) {
+function AccessRow({ person, isSelf, readOnly }: { person: AdminUser; isSelf: boolean; readOnly: boolean }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const saved = ticksFor(person.role, person.modules ?? []);
@@ -47,7 +47,7 @@ function AccessRow({ person, isSelf }: { person: AdminUser; isSelf: boolean }) {
         <span className="cell-sub">{ROLE_LABEL[person.role] ?? person.role}</span>
       </td>
       {MODULES.map((m) => {
-        const locked = isSelf && m === 'users';
+        const locked = readOnly || (isSelf && m === 'users');
         return (
           <td key={m} className="access-cell">
             <input
@@ -55,13 +55,14 @@ function AccessRow({ person, isSelf }: { person: AdminUser; isSelf: boolean }) {
               aria-label={`${MODULE_LABEL[m]} for ${person.name}`}
               checked={ticks.includes(m)}
               disabled={locked || status === 'saving'}
-              title={locked ? 'You cannot remove your own access to Users.' : undefined}
+              title={isSelf && m === 'users' ? 'You cannot remove your own access to Users.' : undefined}
               onChange={() => toggle(m)}
             />
           </td>
         );
       })}
       <td className="access-actions">
+        {readOnly && <span className="muted small">Only an admin can change an admin.</span>}
         {changed && (
           <>
             <button type="button" className="primary" disabled={empty || status === 'saving'} onClick={() => void save()}>
@@ -137,7 +138,7 @@ export function AccessPage() {
             </thead>
             <tbody>
               {shown.map((p) => (
-                <AccessRow key={p.id} person={p} isSelf={p.id === user?.id} />
+                <AccessRow key={p.id} person={p} isSelf={p.id === user?.id} readOnly={user?.role !== 'admin' && p.role === 'admin'} />
               ))}
             </tbody>
           </table>

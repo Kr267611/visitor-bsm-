@@ -91,6 +91,8 @@ function UserForm({
   const queryClient = useQueryClient();
   const { user: me } = useAuth();
   const isSelf = !!editing && editing.id === me?.id;
+  // Only an admin can make someone an admin; the server refuses it for anyone else.
+  const roleChoices = me?.role === 'admin' || editing?.role === 'admin' ? ROLES : ROLES.filter((r) => r.value !== 'admin');
   const [form, setForm] = useState<FormState>(() => (editing ? fromUser(editing) : blank()));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -197,7 +199,7 @@ function UserForm({
               set({ role, modules: [...(ROLE_MODULES[role] ?? [])] });
             }}
           >
-            {ROLES.map((r) => (
+            {roleChoices.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>

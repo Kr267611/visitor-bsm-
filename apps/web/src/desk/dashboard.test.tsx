@@ -106,6 +106,13 @@ describe('dashboard', () => {
     expect(more).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('with only the Dashboard, no links lead to gate pages you cannot open', async () => {
+    renderApp('/dashboard', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['dashboard'], features: ['dashboard'] }) }));
+    expect(await screen.findByText('Inside now')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open gate desk' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /waiting for approval/ })).toBeNull();
+  });
+
   it('a guard has no dashboard', async () => {
     signIn(USERS.guard);
     renderApp('/dashboard', server());

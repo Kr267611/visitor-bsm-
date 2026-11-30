@@ -67,6 +67,16 @@ describe('live', () => {
     expect((await seen).visitId).toBe(visit.id);
   });
 
+  it('only people with a gate screen can listen', async () => {
+    const { site } = await seedSite(ctx.prisma, 'A');
+    const employee = await seedUser(ctx.prisma, site.id, 'employee');
+    const refused = connect(await tokenFor(ctx, employee.id));
+    await once(refused, 'disconnect');
+    expect(refused.connected).toBe(false);
+    const ceo = await seedUser(ctx.prisma, site.id, 'employee', { modules: ['dashboard'] });
+    await ready(connect(await tokenFor(ctx, ceo.id)));
+  });
+
   it('guard cannot listen to an unassigned premises of own business', async () => {
     const a = await seedSite(ctx.prisma, 'A');
     const plant2 = await seedSite(ctx.prisma, 'Plant 2', a.business.id);
