@@ -2,7 +2,7 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe, Query } from '@nestjs/co
 import { Prisma } from '@prisma/client';
 import type { GatePass } from '@visitor/shared';
 import { RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { ApiException } from '../common/api-exception';
 import { RECEPTION_DESK } from '../common/records';
 import { istDayRange } from '../common/time';
@@ -23,8 +23,6 @@ const MAX_DAYS = 92;
 const MAX_ROWS = 2000;
 
 /** Gate passes: the printable exit slip of one visit, and the register of visits by date. */
-@Roles('guard', 'reception', 'security', 'admin')
-@RequireModule('desk')
 @Controller()
 export class GatePassController {
   constructor(
@@ -32,6 +30,7 @@ export class GatePassController {
     private readonly storage: StorageService,
   ) {}
 
+  @RequireModule('desk', 'register')
   @Get('visits/:id/gate-pass')
   async one(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<GatePass> {
     const visit = await this.prisma.visit.findUnique({ where: { id }, include: PASS_INCLUDE });
@@ -50,6 +49,7 @@ export class GatePassController {
   }
 
   /** Visits that came in at the user's premises between two India dates, newest first. */
+  @RequireModule('register')
   @Get('gate-passes')
   async list(
     @CurrentUser() user: AuthUser,

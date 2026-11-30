@@ -52,25 +52,25 @@ export class FeatureGuard implements CanActivate {
 
 export const MODULE_KEY = 'module';
 
-/** The route belongs to this screen; the member needs it in their module access (role AND admin's ticks). */
-export const RequireModule = (module: Module) => SetMetadata(MODULE_KEY, module);
+/** The route belongs to these screens; the member needs at least one of them in their module access. */
+export const RequireModule = (...modules: Module[]) => SetMetadata(MODULE_KEY, modules);
 
 export const MODULE_FORBIDDEN_MESSAGE = 'You do not have access to this module. Ask your admin.';
 
-/** Module access per member, checked after role (RolesGuard) and plan (FeatureGuard). */
+/** Module access per member, checked after plan (FeatureGuard). */
 @Injectable()
 export class ModuleGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const module = this.reflector.getAllAndOverride<Module | undefined>(MODULE_KEY, [
+    const modules = this.reflector.getAllAndOverride<Module[] | undefined>(MODULE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!module) return true;
+    if (!modules?.length) return true;
     const user: AuthUser | undefined = context.switchToHttp().getRequest().user;
-    if (!user?.modules.includes(module)) {
-      throw new ApiException(403, 'MODULE_FORBIDDEN', MODULE_FORBIDDEN_MESSAGE, { module });
+    if (!user || !modules.some((m) => user.modules.includes(m))) {
+      throw new ApiException(403, 'MODULE_FORBIDDEN', MODULE_FORBIDDEN_MESSAGE, { module: modules[0] });
     }
     return true;
   }

@@ -1,6 +1,9 @@
 import request from 'supertest';
 import { hashPassword } from '../src/auth/password';
-import { seedSite, seedUser } from './factories';
+import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { seedSite, seedUser, seedVisit } from './factories';
 import { createTestApp, resetData, TestContext, tokenFor } from './setup';
 
 describe('module access per member', () => {
@@ -24,9 +27,9 @@ describe('module access per member', () => {
     const { site, token } = await setup();
     const guard = await seedUser(ctx.prisma, site.id, 'guard');
     const me = await http().get('/me').set(auth(token)).expect(200);
-    expect(me.body.modules).toEqual(['desk', 'visitors', 'users', 'premises', 'departments', 'devices']);
+    expect(me.body.modules).toEqual(['dashboard', 'approvals', 'desk', 'register', 'visitors', 'users', 'premises', 'departments', 'devices']);
     const guardMe = await http().get('/me').set(auth(await tokenFor(ctx, guard.id))).expect(200);
-    expect(guardMe.body.modules).toEqual(['desk']);
+    expect(guardMe.body.modules).toEqual(['approvals', 'desk', 'register']);
   });
 
   it('an admin with only Users ticked can manage users and nothing else', async () => {
@@ -50,20 +53,77 @@ describe('module access per member', () => {
     expect(list.body.find((u: { id: string }) => u.id === admin.id).modules).toEqual([]);
   });
 
-  it('ticks never go beyond the role', async () => {
+  it('any module can be given to any member', async () => {
     const { site, token } = await setup();
-    const guard = await seedUser(ctx.prisma, site.id, 'guard');
-    await http().patch(`/admin/users/${guard.id}`).set(auth(token)).send({ modules: ['desk', 'users'] }).expect(200);
-    const guardToken = await tokenFor(ctx, guard.id);
-    await http().get('/admin/users').set(auth(guardToken)).expect(403);
-    const me = await http().get('/me').set(auth(guardToken)).expect(200);
-    expect(me.body.modules).toEqual(['desk']);
+    const ceo = await seedUser(ctx.prisma, site.id, 'employee');
+    await http().patch(`/admin/users/${ceo.id}`).set(auth(token)).send({ modules: ['dashboard'] }).expect(200);
+    const ceoToken = await tokenFor(ctx, ceo.id);
+    await http().get('/dashboard/stats').set(auth(ceoToken)).expect(200);
+    await http().get('/dashboard/live').set(auth(ceoToken)).expect(200);
+    const blocked = await http().get('/admin/users').set(auth(ceoToken)).expect(403);
+    expect(blocked.body.error).toBe('MODULE_FORBIDDEN');
+    const me = await http().get('/me').set(auth(ceoToken)).expect(200);
+    expect(me.body.modules).toEqual(['dashboard']);
+  });
+
+  it('approvals and gate are separate', async () => {
+    const { site, gate } = await seedSite(ctx.prisma);
+    const admin = await seedUser(ctx.prisma, site.id, 'admin');
+    const pending = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'PENDING_APPROVAL', type: 'WALKIN' });
+    const approved = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'APPROVED' });
+
+    const gateOnly = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['desk'] });
+    const gateToken = await tokenFor(ctx, gateOnly.id);
+    await http().post(`/visits/${pending.id}/approve`).set(auth(gateToken)).send({}).expect(403);
+
+    const approver = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['approvals'] });
+    const approverToken = await tokenFor(ctx, approver.id);
+    await http().post(`/visits/${pending.id}/approve`).set(auth(approverToken)).send({}).expect(200);
+    await http().post(`/visits/${approved.id}/check-in`).set(auth(approverToken)).send({ gateId: gate.id, clientEventId: randomUUID() }).expect(403);
+    await http().post(`/visits/${approved.id}/check-in`).set(auth(gateToken)).send({ gateId: gate.id, clientEventId: randomUUID() }).expect(200);
+  });
+
+  it('gate register alone', async () => {
+    const { site } = await seedSite(ctx.prisma);
+    const admin = await seedUser(ctx.prisma, site.id, 'admin');
+    const visit = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'CHECKED_OUT' });
+    const clerk = await seedUser(ctx.prisma, site.id, 'reception', { modules: ['register'] });
+    const t = await tokenFor(ctx, clerk.id);
+    await http().get('/gate-passes?from=2026-11-01&to=2026-11-30').set(auth(t)).expect(200);
+    await http().get(`/visits/${visit.id}/gate-pass`).set(auth(t)).expect(200);
+    await http().get('/dashboard/stats').set(auth(t)).expect(403);
+  });
+
+  it('a non-admin with Users cannot make or touch admins', async () => {
+    const { site, admin } = await setup();
+    const hr = await seedUser(ctx.prisma, site.id, 'reception', { modules: ['users'] });
+    const t = await tokenFor(ctx, hr.id);
+    const member = await seedUser(ctx.prisma, site.id, 'employee');
+    const base = { premisesIds: [site.id], password: 'secret1' };
+    const made = await http().post('/admin/users').set(auth(t)).send({ ...base, name: 'Boss', phone: '9811100005', role: 'admin' }).expect(403);
+    expect(made.body.message).toBe('Only an admin can do this.');
+    await http().patch(`/admin/users/${member.id}`).set(auth(t)).send({ role: 'admin' }).expect(403);
+    await http().patch(`/admin/users/${admin.id}`).set(auth(t)).send({ name: 'Changed' }).expect(403);
+    const self = await http().patch(`/admin/users/${hr.id}`).set(auth(t)).send({ role: 'admin' }).expect(422);
+    expect(self.body.message).toBe('You cannot change your own role.');
+    await http().post('/admin/users').set(auth(t)).send({ ...base, name: 'Asha', phone: '9811100006', role: 'employee' }).expect(201);
+  });
+
+  it('members saved with desk keep dashboard, approvals and register', async () => {
+    const { site } = await setup();
+    const old = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['desk'] });
+    const untouched = await seedUser(ctx.prisma, site.id, 'employee');
+    const sql = readFileSync(join(__dirname, '../prisma/migrations/20261130090000_split_desk_modules/migration.sql'), 'utf8');
+    await ctx.prisma.$executeRawUnsafe(sql);
+    const after = await ctx.prisma.user.findUniqueOrThrow({ where: { id: old.id } });
+    expect([...after.modules].sort()).toEqual(['approvals', 'dashboard', 'desk', 'register']);
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: untouched.id } })).modules).toEqual([]);
   });
 
   it('an employee without My visitors cannot send invites', async () => {
     const { site, token } = await setup();
     const employee = await seedUser(ctx.prisma, site.id, 'employee');
-    await http().patch(`/admin/users/${employee.id}`).set(auth(token)).send({ modules: ['desk'] }).expect(200);
+    await http().patch(`/admin/users/${employee.id}`).set(auth(token)).send({ modules: ['dashboard'] }).expect(200);
     const res = await http()
       .post('/visits')
       .set(auth(await tokenFor(ctx, employee.id)))

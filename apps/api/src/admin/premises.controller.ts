@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { RequireModule } from '../auth/permissions';
-import { Roles } from '../auth/roles.decorator';
 import { audit } from '../audit/audit.service';
 import { ApiException } from '../common/api-exception';
 import { parseBody } from '../common/parse';
@@ -52,7 +51,6 @@ const gateCreate = z.object({ premisesId: uuid, name: z.string().trim().min(1).m
 const gateUpdate = z.object({ name: z.string().trim().min(1).max(100), isActive: z.boolean() }).partial();
 
 /** Premises, their settings and gates. Scoped client: every query stays inside the business. */
-@Roles('admin')
 @RequireModule('premises')
 @Controller('admin')
 export class PremisesController {

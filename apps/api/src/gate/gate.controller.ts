@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { RequireFeature, RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { parseBody } from '../common/parse';
 import { GateService } from './gate.service';
 import { WalkInService } from './walk-in.service';
@@ -31,7 +31,6 @@ const walkInSchema = z.object({
   clientEventId,
 });
 
-@Roles('guard', 'reception', 'security', 'admin')
 @RequireModule('desk')
 @Controller()
 export class GateController {

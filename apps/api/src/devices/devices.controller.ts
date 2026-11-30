@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { ApiException } from '../common/api-exception';
 import { parseBody } from '../common/parse';
 import { PrismaService } from '../prisma/prisma.service';
@@ -35,7 +35,6 @@ export class DevicesController {
     });
   }
 
-  @Roles('admin', 'security')
   @RequireModule('devices')
   @Get('admin/devices')
   list(@CurrentUser() user: AuthUser) {
@@ -53,7 +52,6 @@ export class DevicesController {
     });
   }
 
-  @Roles('admin', 'security')
   @RequireModule('devices')
   @Post('admin/devices/:id/revoke')
   @HttpCode(204)

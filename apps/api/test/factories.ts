@@ -60,6 +60,7 @@ export async function seedUser(
     delegateId: string;
     isHost: boolean;
     passwordHash: string;
+    modules: string[];
   }> = {},
 ) {
   const { businessId } = await prisma.premises.findUniqueOrThrow({ where: { id: premisesId } });

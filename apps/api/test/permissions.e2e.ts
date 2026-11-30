@@ -62,13 +62,13 @@ describe('permissions: role ∩ plan', () => {
       expect((await invite(adminToken)).body.error).toBe('FEATURE_RESTRICTED');
     });
 
-    it('module in plan works, role still checked', async () => {
+    it('module in plan works, member access still checked', async () => {
       const { business, guardToken, adminToken } = await setup();
       await onPlan(business.id, { features: ['dashboard', 'invites'] });
       await http().get('/dashboard/live').set(auth(guardToken)).expect(200);
       expect((await invite(adminToken)).status).toBe(201);
-      // A guard's role cannot invite, even when the plan includes invites.
-      expect((await invite(guardToken)).body.error).toBe('FORBIDDEN');
+      // A guard without My visitors cannot invite, even when the plan includes invites.
+      expect((await invite(guardToken)).body.error).toBe('MODULE_FORBIDDEN');
     });
 
     it('walk-in needs visitor_desk', async () => {

@@ -1,7 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import type { StatsPeriod } from '@visitor/shared';
+import { DESK_FEED_MODULES, type StatsPeriod } from '@visitor/shared';
 import { RequireFeature, RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { ApiException } from '../common/api-exception';
 import { DashboardService } from './dashboard.service';
 
@@ -10,8 +10,7 @@ import { DashboardService } from './dashboard.service';
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
-  @Roles('guard', 'reception', 'security', 'admin')
-  @RequireModule('desk')
+  @RequireModule(...DESK_FEED_MODULES)
   @Get('live')
   live(@CurrentUser() user: AuthUser) {
     if (!user.premisesId) throw new ApiException(422, 'VALIDATION_FAILED', 'Your account has no premises assigned.');
@@ -19,8 +18,7 @@ export class DashboardController {
   }
 
   /** Counts and charts for the user's premises. */
-  @Roles('reception', 'security', 'admin')
-  @RequireModule('desk')
+  @RequireModule('dashboard')
   @Get('stats')
   stats(@CurrentUser() user: AuthUser, @Query('period') period?: string) {
     if (!user.premisesId) throw new ApiException(422, 'VALIDATION_FAILED', 'Your account has no premises assigned.');

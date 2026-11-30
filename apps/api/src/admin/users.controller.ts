@@ -4,7 +4,7 @@ import { effectiveModules, MODULES } from '@visitor/shared';
 import { z } from 'zod';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN } from '../auth/password';
 import { RequireFeature, RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { audit } from '../audit/audit.service';
 import { ApiException } from '../common/api-exception';
 import { parseBody, requirePhone } from '../common/parse';
@@ -68,7 +68,6 @@ export const USER_FIELDS = {
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_FIELDS }>;
 export const toUser = ({ premises, ...u }: UserRow) => ({ ...u, premisesIds: premises.map((p) => p.premisesId) });
 
-@Roles('admin')
 @RequireModule('users')
 @Controller('admin')
 export class UsersController {
@@ -89,13 +88,21 @@ export class UsersController {
     }
   }
 
-  /** An admin can never lock themselves out: there is always at least one person who can manage users. */
-  private assertKeepsOwnAccess(change: { isActive?: boolean; role?: string; modules?: string[] }) {
+  /** Nobody can lock themselves out: there is always at least one person who can manage users. */
+  private assertKeepsOwnAccess(me: AuthUser, change: { isActive?: boolean; role?: string; modules?: string[] }) {
     const refuse = (message: string) => new ApiException(422, 'VALIDATION_FAILED', message);
     if (change.isActive === false) throw refuse('You cannot deactivate your own account.');
-    if (change.role && change.role !== 'admin') throw refuse('You cannot change your own role.');
-    if (change.modules && !effectiveModules('admin', change.modules).includes('users')) {
+    if (change.role && change.role !== me.role) throw refuse('You cannot change your own role.');
+    if (change.modules && !effectiveModules(me.role, change.modules).includes('users')) {
       throw refuse('You cannot remove your own access to Users.');
+    }
+  }
+
+  /** Only an admin may create an admin, make someone an admin, or change an admin's account. */
+  private assertMayManage(me: AuthUser, change: { role?: string }, target?: { role: string }) {
+    if (me.role === 'admin') return;
+    if (change.role === 'admin' || target?.role === 'admin') {
+      throw new ApiException(403, 'FORBIDDEN', 'Only an admin can do this.');
     }
   }
 
@@ -116,9 +123,10 @@ export class UsersController {
   }
 
   @Post('users')
-  async create(@Body() body: unknown) {
+  async create(@CurrentUser() me: AuthUser, @Body() body: unknown) {
     const businessId = tenantId();
     const { premisesIds, password: plain, ...data } = parseBody(userCreate, body);
+    this.assertMayManage(me, data);
     const phone = requirePhone(data.phone);
     await this.assertPremises(premisesIds);
     await this.assertDepartment(data.departmentId);
@@ -149,7 +157,8 @@ export class UsersController {
     const businessId = tenantId();
     const { premisesIds, ...data } = parseBody(userUpdate, body);
     const before = await this.userOrThrow(id);
-    if (id === me.id) this.assertKeepsOwnAccess(data);
+    if (id !== me.id) this.assertMayManage(me, data, before);
+    if (id === me.id) this.assertKeepsOwnAccess(me, data);
     if (premisesIds) await this.assertPremises(premisesIds);
     await this.assertDepartment(data.departmentId);
     // Turning an inactive member back on also counts against the member limit.
@@ -174,9 +183,10 @@ export class UsersController {
   @RequireFeature('bulk_import')
   @Post('users/import')
   @HttpCode(200)
-  async import(@Body() body: unknown) {
+  async import(@CurrentUser() me: AuthUser, @Body() body: unknown) {
     const businessId = tenantId();
     const { clean, problems } = cleanRows(parseBody(importBody, body).rows);
+    if (clean.some((r) => r.role === 'admin')) this.assertMayManage(me, { role: 'admin' });
 
     const premises = await this.db.premises.findMany({ select: { id: true, name: true, isDefault: true } });
     const defaultPremises = premises.find((p) => p.isDefault) ?? premises[0];
@@ -277,9 +287,10 @@ export class UsersController {
   /** Admin sets a new password; the member is signed out of all devices. */
   @Put('users/:id/password')
   @HttpCode(204)
-  async resetPassword(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async resetPassword(@CurrentUser() me: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { password: plain } = parseBody(z.object({ password }), body);
-    await this.userOrThrow(id);
+    const target = await this.userOrThrow(id);
+    if (id !== me.id) this.assertMayManage(me, {}, target);
     const passwordHash = await hashPassword(plain);
     const now = new Date();
     await this.db.$transaction(async (tx) => {

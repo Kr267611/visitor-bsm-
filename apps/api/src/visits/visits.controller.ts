@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } fr
 import { VISIT_STATUSES } from '@visitor/shared';
 import { z } from 'zod';
 import { RequireFeature, RequireModule } from '../auth/permissions';
-import { AuthUser, CurrentUser, Roles } from '../auth/roles.decorator';
+import { AuthUser, CurrentUser } from '../auth/roles.decorator';
 import { parseBody } from '../common/parse';
 import { VisitsService } from './visits.service';
 
@@ -24,7 +24,6 @@ const listSchema = z.object({
 export class VisitsController {
   constructor(private readonly visits: VisitsService) {}
 
-  @Roles('employee', 'reception', 'admin')
   @RequireFeature('invites')
   @RequireModule('visitors')
   @Post()

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, Visit, VisitStatus } from '@prisma/client';
-import type { VisitSummary } from '@visitor/shared';
+import { hasAny, type Module, type VisitSummary } from '@visitor/shared';
 import { AuthUser } from '../auth/roles.decorator';
 import { ApiException } from '../common/api-exception';
 import { requirePhone } from '../common/parse';
@@ -13,8 +13,10 @@ import { VisitLifecycleService } from './visit-lifecycle.service';
 import { RECEPTION_DESK } from '../common/records';
 
 const MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
-const SITE_STAFF = ['guard', 'reception', 'security', 'admin'];
-const DESK_STAFF = ['reception', 'admin'];
+/** Site staff who may read a visit at their premises. */
+const SITE_STAFF: readonly Module[] = ['approvals', 'desk', 'register'];
+/** Site staff who may cancel a visit or resend its link at the desk. */
+const DESK_STAFF: readonly Module[] = ['desk'];
 
 export const VISIT_INCLUDE = { visitor: true, host: true, premises: true } as const;
 export type VisitWithPeople = Prisma.VisitGetPayload<{ include: typeof VISIT_INCLUDE }>;
@@ -92,7 +94,7 @@ export class VisitsService {
     // The scoped client adds the business filter itself.
     const where: Prisma.VisitWhereInput = {};
     if (q.scope === 'site') {
-      if (!SITE_STAFF.includes(user.role)) throw forbidden();
+      if (!hasAny(user.modules, SITE_STAFF)) throw forbidden();
       where.premisesId = user.premisesId ?? '';
     } else {
       where.OR = [{ hostId: user.id }, { host: { delegateId: user.id } }];
@@ -194,8 +196,9 @@ export class VisitsService {
     return !!visit.hostId && (visit.hostId === user.id || visit.host?.delegateId === user.id);
   }
 
-  isSiteStaff(user: AuthUser, visit: Visit, roles: string[]): boolean {
-    return roles.includes(user.role) && visit.businessId === user.businessId && user.premisesIds.includes(visit.premisesId);
+  /** Staff at the visit's premises with any of these modules. */
+  isSiteStaff(user: AuthUser, visit: Visit, modules: readonly Module[]): boolean {
+    return hasAny(user.modules, modules) && visit.businessId === user.businessId && user.premisesIds.includes(visit.premisesId);
   }
 
   toSummary(v: VisitWithPeople): VisitSummary {

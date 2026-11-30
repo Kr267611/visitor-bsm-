@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { RequireModule } from '../auth/permissions';
-import { Roles } from '../auth/roles.decorator';
 import { audit } from '../audit/audit.service';
 import { parseBody } from '../common/parse';
 import { friendly, notFound } from '../common/records';
@@ -11,7 +10,6 @@ import { TENANT_PRISMA, TenantPrismaClient } from '../tenancy/tenant-prisma';
 const departmentBody = z.object({ name: z.string().trim().min(1).max(100) });
 const designationBody = departmentBody;
 
-@Roles('admin')
 @RequireModule('departments')
 @Controller('admin/departments')
 export class DepartmentsController {
@@ -88,7 +86,6 @@ export class DepartmentsController {
 }
 
 /** Rename or remove one designation. Members who hold it follow the change. */
-@Roles('admin')
 @RequireModule('departments')
 @Controller('admin/designations')
 export class DesignationsController {
