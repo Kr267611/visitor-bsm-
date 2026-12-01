@@ -524,3 +524,7 @@ textarea { resize: vertical; font: inherit; }
 .access-actions .error, .access-actions .muted { display: block; margin-top: 4px; white-space: normal; }
 /* The name column stays in view while the ticks scroll sideways on small screens. */
 .access-table th:first-child, .access-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--glass-line); }
+
+/* QR form: people to choose from when saying whom you came to meet. */
+.host-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.host-results button { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--glass-line); border-radius: 12px; padding: 10px 12px; color: inherit; }

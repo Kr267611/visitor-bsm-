@@ -266,6 +266,8 @@ export interface SelfCheckInInfo {
   needsLocation: boolean;
   /** True: the visitor proves the phone with an SMS OTP first. False: the request goes straight to the gate. */
   verifyPhone: boolean;
+  /** False: visitors go straight in after the form, so they must choose who they came to meet. */
+  needsApproval: boolean;
   status: 'open' | 'closed' | 'unavailable';
   visitStart: string | null;
   visitEnd: string | null;

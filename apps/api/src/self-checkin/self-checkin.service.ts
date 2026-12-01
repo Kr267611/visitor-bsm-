@@ -130,6 +130,7 @@ export class SelfCheckInService {
       needsLocation: p.lat != null && p.lng != null && !!p.geofenceM,
       status: await this.availability(p),
       verifyPhone: p.setting?.verifyPhone ?? false,
+      needsApproval: p.setting?.checkinOnApproval ?? true,
       visitStart: p.setting?.visitStart ?? null,
       visitEnd: p.setting?.visitEnd ?? null,
     };
@@ -286,6 +287,9 @@ export class SelfCheckInService {
         })
       : null;
     if (input.hostId && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose a host from this premises.');
+    const needsApproval = p.setting?.checkinOnApproval ?? true;
+    // Without approval the visitor walks in, so someone must know they are coming.
+    if (!needsApproval && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose who you came to meet.');
 
     const known = await this.prisma.visitor.findUnique({
       where: { businessId_phone: { businessId: p.businessId, phone: s.phone } },
@@ -303,7 +307,6 @@ export class SelfCheckInService {
       throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose the purpose of your visit from the list.');
     }
 
-    const needsApproval = p.setting?.checkinOnApproval ?? true;
     const now = new Date();
     const validTo = new Date(now.getTime() + (p.setting?.defaultVisitMin ?? 240) * 60_000);
     const { token, hash } = newInviteToken();

@@ -259,15 +259,27 @@ describe('QR self check-in', () => {
       expect(page.body.pass).toEqual(expect.any(String));
     });
 
-    it('without approval a visitor with no host chosen also goes straight in', async () => {
-      const { base, site } = await setup();
+    it('without approval the visitor must say who they came to meet', async () => {
+      const { base, site, host } = await setup();
       await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
-      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      expect((await http().get(base).expect(200)).body.needsApproval).toBe(false);
+      const noHost = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      expect(noHost.status).toBe(422);
+      expect(noHost.body.message).toBe('Please choose who you came to meet.');
+      expect(await ctx.prisma.visit.count({ where: { premisesId: site.id } })).toBe(0);
+
+      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id);
       expect(res.body.status).toBe('CHECKED_IN');
-      expect(await ctx.prisma.outbox.count({ where: { template: 'VISITOR_WAITING' } })).toBe(0);
       // Scanning again while inside is refused: the guard checks them out.
-      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id);
       expect(again.body.error).toBe('REQUEST_OPEN');
+    });
+
+    it('with approval (the default) choosing a host stays optional', async () => {
+      const { base } = await setup();
+      expect((await http().get(base).expect(200)).body.needsApproval).toBe(true);
+      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      expect(res.body.status).toBe('PENDING_APPROVAL');
     });
 
     it('a number with an open request is refused, and the open visit and its link stay as they were', async () => {

@@ -1,4 +1,4 @@
-import { ApiError, GeoPosition, normalizeIndianPhone, SelfCheckInSession } from '@visitor/shared';
+import { ApiError, GeoPosition, normalizeIndianPhone, SelfCheckInHost, SelfCheckInSession } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -80,6 +80,9 @@ export function SelfCheckInPage() {
   const [consent, setConsent] = useState(false);
   const [otp, setOtp] = useState('');
   const [session, setSession] = useState<SelfCheckInSession | null>(null);
+  const [host, setHost] = useState<SelfCheckInHost | null>(null);
+  const [hostQuery, setHostQuery] = useState('');
+  const [hostResults, setHostResults] = useState<SelfCheckInHost[]>([]);
   const [location, setLocation] = useState<GeoPosition | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,7 +124,39 @@ export function SelfCheckInPage() {
     }
   }
 
-  const formReady = !!name.trim() && !!phone.trim() && !!purpose && about.trim().length >= 3 && !!photo && consent;
+  // Choosing whom to meet: on the no-OTP form. Required when visitors go straight in without approval.
+  const canPickHost = info.data?.verifyPhone === false;
+  const hostRequired = canPickHost && info.data?.needsApproval === false;
+  const formReady =
+    !!name.trim() && !!phone.trim() && !!purpose && about.trim().length >= 3 && !!photo && consent && (!hostRequired || !!host);
+
+  /** A session for this number: needed before the host search. Started once and reused for the request. */
+  async function ensureSession(): Promise<SelfCheckInSession> {
+    if (session) return session;
+    const normalized = normalizeIndianPhone(phone);
+    if (!normalized) throw new Error('Enter your mobile number first, then search for the person.');
+    const where = info.data?.needsLocation ? await currentPosition() : undefined;
+    setLocation(where);
+    const started: SelfCheckInSession = { ...(await desk.start({ phone: normalized, location: where })), visitor: null, activeVisit: null };
+    setSession(started);
+    return started;
+  }
+
+  async function searchHosts(q: string) {
+    setHostQuery(q);
+    if (q.trim().length < 2) {
+      setHostResults([]);
+      return;
+    }
+    try {
+      setError(null);
+      const current = await ensureSession();
+      setHostResults(await desk.hosts(current.sessionToken, q.trim()));
+    } catch (e) {
+      setHostResults([]);
+      setError(e instanceof ApiError || !(e instanceof Error) ? errorMessage(e) : e.message);
+    }
+  }
 
   /** Sends the request to the desk with a verified session. */
   async function sendRequest(current: SelfCheckInSession, where: GeoPosition | undefined) {
@@ -133,6 +168,7 @@ export function SelfCheckInPage() {
         company: company.trim() || undefined,
         purpose,
         purposeNote: about.trim(),
+        hostId: host?.id,
         photoKey: uploadedKey.current ?? undefined,
         consent,
         location: where,
@@ -319,7 +355,9 @@ export function SelfCheckInPage() {
       <p className="muted">
         {place.verifyPhone
           ? 'Fill in your details. We will then send an OTP to your mobile. No app needed.'
-          : 'Fill in your details and send. The security guard at the gate will approve your request. No app needed.'}
+          : place.needsApproval === false
+            ? 'Fill in your details and send. Then you can go in and wait; the person you came to meet is told. No app needed.'
+            : 'Fill in your details and send. The security guard at the gate will approve your request. No app needed.'}
       </p>
       {earlier && (
         <Link to={`/v/${earlier}`} className="notice notice-link">
@@ -340,6 +378,8 @@ export function SelfCheckInPage() {
             setPhone(e.target.value);
             // A new number has to be verified again.
             if (session) setSession(null);
+            setHost(null);
+            setHostResults([]);
           }}
           required
         />
@@ -370,10 +410,62 @@ export function SelfCheckInPage() {
           maxLength={300}
           value={about}
           onChange={(e) => setAbout(e.target.value)}
-          placeholder="Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master"
+          placeholder={
+            canPickHost ? 'e.g. Yarn delivery for order 452' : 'Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master'
+          }
           required
         />
-        <p className="muted small">Your request goes to the security guard at the gate, who will let you in.</p>
+        {place.needsApproval !== false && (
+          <p className="muted small">Your request goes to the security guard at the gate, who will let you in.</p>
+        )}
+
+        {canPickHost && (
+          <>
+            <label htmlFor="sc-host">Who are you here to meet?</label>
+            {host ? (
+              <p className="row">
+                <strong>Meeting: {host.name}</strong>{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setHost(null);
+                    setHostQuery('');
+                    setHostResults([]);
+                  }}
+                >
+                  Change
+                </button>
+              </p>
+            ) : (
+              <>
+                <input
+                  id="sc-host"
+                  type="search"
+                  value={hostQuery}
+                  onChange={(e) => void searchHosts(e.target.value)}
+                  placeholder="Type a name, e.g. Anita"
+                  autoComplete="off"
+                />
+                {hostResults.length > 0 && (
+                  <ul className="host-results">
+                    {hostResults.map((h) => (
+                      <li key={h.id}>
+                        <button type="button" onClick={() => setHost(h)}>
+                          {h.name}
+                          {(h.designation || h.department) && (
+                            <span className="muted small"> · {[h.designation, h.department].filter(Boolean).join(', ')}</span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="muted small">{hostRequired ? 'Choose who you came to meet.' : 'Optional: they will be told you are here.'}</p>
+              </>
+            )}
+          </>
+        )}
 
         <label htmlFor="sc-photo">Your photo</label>
         <input id="sc-photo" type="file" accept="image/*" capture="user" onChange={choosePhoto} />
