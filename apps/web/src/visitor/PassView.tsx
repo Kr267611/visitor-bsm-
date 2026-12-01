@@ -4,6 +4,9 @@ import { QRCodeSVG } from 'qrcode.react';
 const DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const TIME = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
+/** Host name shown when the visitor did not pick anyone (see RECEPTION_DESK on the server). */
+const NO_HOST = 'Security gate';
+
 export function PassView({ invite }: { invite: PublicInvite }) {
   const from = new Date(invite.validFrom);
   const to = new Date(invite.validTo);
@@ -15,7 +18,14 @@ export function PassView({ invite }: { invite: PublicInvite }) {
         <QRCodeSVG value={invite.pass ?? ''} size={224} level="M" />
       </div>
       {invite.status === 'CHECKED_IN' ? (
-        <p>You are checked in. Show this QR at the gate when you leave.</p>
+        <>
+          <p className="pass-welcome">
+            {invite.hostName && invite.hostName !== NO_HOST
+              ? `You are in. Please wait inside; ${invite.hostName} has been told.`
+              : 'You are in. Please wait inside.'}
+          </p>
+          <p>Show this QR at the gate when you leave.</p>
+        </>
       ) : (
         <p>Show this QR to the guard at the gate.</p>
       )}

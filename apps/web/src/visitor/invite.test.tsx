@@ -87,6 +87,16 @@ describe('visitor invite page', () => {
     expect(screen.getByRole('img', { name: 'Visitor pass QR code' })).toBeInTheDocument();
   });
 
+  it('checked in: says who has been told and to wait inside', async () => {
+    renderApp('/v/tok', server({ 'GET /public/invites/tok': () => json(200, invite({ status: 'CHECKED_IN', pass: PASS })) }));
+    expect(await screen.findByText('You are in. Please wait inside; Anita Singh has been told.')).toBeInTheDocument();
+  });
+
+  it('checked in without a host: just wait inside', async () => {
+    renderApp('/v/tok', server({ 'GET /public/invites/tok': () => json(200, invite({ status: 'CHECKED_IN', pass: PASS, hostName: 'Security gate' })) }));
+    expect(await screen.findByText('You are in. Please wait inside.')).toBeInTheDocument();
+  });
+
   it('unknown link shows message', async () => {
     renderApp('/v/tok', server({ 'GET /public/invites/tok': () => json(404, { error: 'NOT_FOUND', message: 'x' }) }));
     expect(await screen.findByText(/This link is not valid/)).toBeInTheDocument();

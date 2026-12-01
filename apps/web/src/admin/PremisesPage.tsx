@@ -96,8 +96,14 @@ function SettingsForm({ premises }: { premises: Premises }) {
           checked={form.checkinOnApproval}
           onChange={(e) => set({ checkinOnApproval: e.target.checked })}
         />
-        Check-in only after approval
+        QR visitors need approval to go in
       </label>
+      {!form.checkinOnApproval && (
+        <p className="muted small">
+          Visitors go straight in after the QR form and wait inside. The person they came to meet is told, and the gate
+          hears a chime. Anyone who scans the poster can enter.
+        </p>
+      )}
       <label className="row">
         <input type="checkbox" checked={form.verifyPhone} onChange={(e) => set({ verifyPhone: e.target.checked })} />
         Verify the visitor's mobile with an SMS OTP on the QR form (needs SMS to be set up)

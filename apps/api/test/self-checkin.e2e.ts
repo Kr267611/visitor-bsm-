@@ -106,16 +106,25 @@ describe('QR self check-in', () => {
     expect(events.every((e) => e.businessId === visit.businessId)).toBe(true);
   });
 
-  it('premises without approval issues the pass at once', async () => {
+  it('premises without approval lets the visitor straight in and tells the person they came to meet', async () => {
     const { base, site, host } = await setup();
     await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
     const { sessionToken } = await verify(base);
     const res = await checkIn(base, sessionToken, host.id);
-    expect(res.body.status).toBe('APPROVED');
+    expect(res.body.status).toBe('CHECKED_IN');
     const page = await http().get(`/public/invites/${res.body.token}`).expect(200);
+    expect(page.body.status).toBe('CHECKED_IN');
     expect(page.body.pass).toMatch(/^v1\./);
-    const box = await ctx.prisma.outbox.findMany();
-    expect(box.map((b) => b.template)).toEqual(['PASS_READY']);
+
+    const visit = await ctx.prisma.visit.findFirstOrThrow({
+      where: { premisesId: site.id },
+      include: { events: { orderBy: { occurredAt: 'asc' } } },
+    });
+    expect(visit.checkedInAt).toBeInstanceOf(Date);
+    expect(visit.events.map((e) => e.type)).toEqual(['CREATED', 'CHECK_IN']);
+    const told = await ctx.prisma.outbox.findFirstOrThrow({ where: { template: 'VISITOR_WAITING' } });
+    expect(told).toMatchObject({ channel: 'PUSH', recipient: host.id });
+    expect(told.vars).toEqual({ visitorName: 'Rahul Verma', company: 'ACME', purpose: 'Meeting' });
   });
 
   it('scanning again never creates a second visit; the new link replaces the old one', async () => {
@@ -248,6 +257,17 @@ describe('QR self check-in', () => {
       const page = await http().get(`/public/invites/${res.body.token}`).expect(200);
       expect(page.body.status).toBe('APPROVED');
       expect(page.body.pass).toEqual(expect.any(String));
+    });
+
+    it('without approval a visitor with no host chosen also goes straight in', async () => {
+      const { base, site } = await setup();
+      await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
+      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      expect(res.body.status).toBe('CHECKED_IN');
+      expect(await ctx.prisma.outbox.count({ where: { template: 'VISITOR_WAITING' } })).toBe(0);
+      // Scanning again while inside is refused: the guard checks them out.
+      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+      expect(again.body.error).toBe('REQUEST_OPEN');
     });
 
     it('a number with an open request is refused, and the open visit and its link stay as they were', async () => {

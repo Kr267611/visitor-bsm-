@@ -352,7 +352,7 @@ export class SelfCheckInService {
         : s.verified
           ? sms
           : [];
-      return this.lifecycle.create({
+      const created = await this.lifecycle.create({
         data: {
           visitorId: visitor.id,
           hostId: host?.id ?? null,
@@ -368,6 +368,25 @@ export class SelfCheckInService {
         },
         actorId: null,
         notify,
+      });
+      if (needsApproval) return created;
+      // No approval here: the visitor goes straight in and waits; the person they came to meet is told.
+      return this.lifecycle.apply({
+        visitId: created.id,
+        action: 'CHECK_IN',
+        actorId: null,
+        meta: { method: 'self' },
+        patch: { checkedInAt: now },
+        notify: host
+          ? [
+              {
+                channel: 'PUSH',
+                template: 'VISITOR_WAITING',
+                recipient: host.id,
+                vars: { visitorName: visitor.name, company: visitor.company ?? '-', purpose: input.purpose },
+              },
+            ]
+          : [],
       });
     });
     // Reminder and backup-person timers only make sense when a host must answer.

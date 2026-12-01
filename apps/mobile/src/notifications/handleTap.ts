@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 
-const VISIT_TEMPLATES = ['APPROVAL_REQUEST', 'APPROVAL_REMINDER', 'VISITOR_ARRIVED'];
+const VISIT_TEMPLATES = ['APPROVAL_REQUEST', 'APPROVAL_REMINDER', 'VISITOR_ARRIVED', 'VISITOR_WAITING'];
 
 /** Push data comes from outside, so only a clean id opens a visit. */
 export function routeForNotification(data?: { visitId?: unknown; template?: unknown } | null): string {

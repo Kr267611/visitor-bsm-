@@ -112,6 +112,29 @@ describe('new request alerts', () => {
     expect(open).toHaveBeenCalled();
   });
 
+  it('rings when a visitor walks straight in, but not for check-ins done at the desk', async () => {
+    const { useRequestAlerts } = await load();
+    const inside = (ids: string[]) => ({ inside: ids.map((id) => visit(id, { status: 'CHECKED_IN' })), expected: [], pending: [], needsCall: [] });
+    const { rerender } = renderHook(({ data }) => useRequestAlerts(data, () => undefined), {
+      initialProps: { data: { ...inside([]), expected: [visit('e1', { status: 'APPROVED' })] } as LiveDashboard },
+    });
+    // The guard checks in someone who was expected: no chime.
+    rerender({ data: inside(['e1']) as LiveDashboard });
+    expect(oscillators).toBe(0);
+    // Someone appears inside without ever waiting or being expected: chime.
+    rerender({ data: inside(['e1', 'q1']) as LiveDashboard });
+    expect(oscillators).toBe(2);
+  });
+
+  it('a pop-up names a visitor who walked straight in', async () => {
+    const { useRequestAlerts } = await load();
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    const { rerender } = renderHook(({ data }) => useRequestAlerts(data, () => undefined), { initialProps: { data: board([]) } });
+    rerender({ data: { ...board([]), inside: [visit('q1', { status: 'CHECKED_IN' })] } as LiveDashboard });
+    expect(popups).toHaveLength(1);
+    expect(popups[0].title).toBe('Visitor q1 went inside');
+  });
+
   it('no pop-up while the desk tab is in front', async () => {
     const { useRequestAlerts } = await load();
     const { rerender } = renderHook(({ data }) => useRequestAlerts(data, () => undefined), { initialProps: { data: board([]) } });

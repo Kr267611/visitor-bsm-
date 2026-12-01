@@ -43,7 +43,7 @@ function server(over: Handlers = {}) {
 }
 
 describe('routeForNotification', () => {
-  it.each(['APPROVAL_REQUEST', 'APPROVAL_REMINDER', 'VISITOR_ARRIVED'])('%s opens the visit', (template) => {
+  it.each(['APPROVAL_REQUEST', 'APPROVAL_REMINDER', 'VISITOR_ARRIVED', 'VISITOR_WAITING'])('%s opens the visit', (template) => {
     expect(routeForNotification({ visitId: 'v1', template })).toBe('/(host)/visits/v1');
   });
   it.each([[{}], [{ visitId: '', template: 'VISITOR_ARRIVED' }], [undefined]])('unknown %j returns home', (data) => {

@@ -81,10 +81,16 @@ function describe(visit: VisitSummary): string {
 }
 
 /** A pop-up when the desk is in another tab or window. Clicking it opens the approvals list. */
-function showPopup(fresh: VisitSummary[], open: () => void): void {
+function showPopup(fresh: VisitSummary[], open: () => void, walkedIn = false): void {
   if (popupState() !== 'granted' || document.visibilityState === 'visible') return;
   const first = fresh[0];
-  const title = fresh.length === 1 ? `${first.visitorName} is at the gate` : `${fresh.length} visitors are at the gate`;
+  const title = walkedIn
+    ? fresh.length === 1
+      ? `${first.visitorName} went inside`
+      : `${fresh.length} visitors went inside`
+    : fresh.length === 1
+      ? `${first.visitorName} is at the gate`
+      : `${fresh.length} visitors are at the gate`;
   try {
     const popup = new Notification(title, { body: describe(first), tag: 'visitor-request' });
     popup.onclick = () => {
@@ -103,6 +109,8 @@ function showPopup(fresh: VisitSummary[], open: () => void): void {
  */
 export function useRequestAlerts(data: LiveDashboard | undefined, openApprovals: () => void) {
   const seen = useRef<Set<string> | null>(null);
+  // Every visit the desk has seen on any list, to spot visitors who went straight in from the QR form.
+  const known = useRef<Set<string> | null>(null);
   const [sound, setSound] = useState(soundOn);
   const open = useRef(openApprovals);
   open.current = openApprovals;
@@ -113,12 +121,17 @@ export function useRequestAlerts(data: LiveDashboard | undefined, openApprovals:
     if (!data) return;
     const waiting = [...data.needsCall, ...data.pending];
     const before = seen.current;
+    const knownBefore = known.current;
     seen.current = new Set(waiting.map((v) => v.id));
-    if (!before) return;
+    known.current = new Set([...(knownBefore ?? []), ...[...waiting, ...data.expected, ...data.inside].map((v) => v.id)]);
+    if (!before || !knownBefore) return;
     const fresh = waiting.filter((v) => !before.has(v.id));
-    if (!fresh.length) return;
+    // Inside without ever waiting or being expected: let in by the QR form without approval.
+    const walkedIn = data.inside.filter((v) => !knownBefore.has(v.id));
+    if (!fresh.length && !walkedIn.length) return;
     if (sound) playChime();
-    showPopup(fresh, () => open.current());
+    if (fresh.length) showPopup(fresh, () => open.current());
+    else showPopup(walkedIn, () => open.current(), true);
   }, [data, sound]);
 
   const count = data ? data.pending.length + data.needsCall.length : 0;

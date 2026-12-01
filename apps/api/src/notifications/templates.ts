@@ -10,6 +10,11 @@ export const TEMPLATES = {
     text: 'Your request to visit {siteName} has been sent to {hostName}. Track it and get your pass here: {link}',
   },
   VISITOR_ARRIVED: { channel: 'PUSH', text: '{visitorName} has arrived at {gateName}.' },
+  /** QR visitor let in without approval: they wait inside for the person they came to meet. */
+  VISITOR_WAITING: {
+    channel: 'PUSH',
+    text: '{visitorName} ({company}) is here to meet you for {purpose}. They are waiting inside.',
+  },
   APPROVAL_REQUEST: {
     channel: 'PUSH',
     text: '{visitorName} ({company}) is at the gate to meet you for {purpose}. Please approve or reject.',
