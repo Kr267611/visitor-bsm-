@@ -34,6 +34,10 @@ export function InviteForm() {
       setError('"Until" must be later than "From".');
       return;
     }
+    if (new Date(toIso(date, end)).getTime() <= Date.now()) {
+      setError('"Until" has already passed. Choose a later time.');
+      return;
+    }
     setBusy(true);
     try {
       await api.visits.create({

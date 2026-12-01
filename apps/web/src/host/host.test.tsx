@@ -2,7 +2,7 @@ import type { VisitStatus } from '@visitor/shared';
 import { STATUS_LABEL } from '../ui/StatusBadge';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, Handlers, json, renderApp, signIn, USERS } from '../test/harness';
 
 const summary = (over: object = {}) => ({
@@ -52,6 +52,13 @@ describe('host screens', () => {
   });
 
   describe('invite form', () => {
+    // The form's date is 6 Nov 2026; it is 7:30 am in India unless a test says otherwise.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-06T02:00:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
     async function fill(user: ReturnType<typeof userEvent.setup>, over: { phone?: string; start?: string; end?: string } = {}) {
       await user.type(await screen.findByLabelText('Visitor name'), 'Rahul Verma');
       await user.type(screen.getByLabelText('Visitor mobile'), over.phone ?? '98765 43210');
@@ -81,6 +88,17 @@ describe('host screens', () => {
       await fill(user, { start: '13:00', end: '10:00' });
       await user.click(screen.getByRole('button', { name: 'Send invite' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('"Until" must be later');
+      expect(s.calls.some((c) => c.key === 'POST /visits')).toBe(false);
+    });
+
+    it('a time that has already passed today is caught before sending', async () => {
+      vi.setSystemTime(new Date('2026-11-06T08:00:00Z')); // 1:30 pm in India
+      const s = server();
+      renderApp('/my/invite', s);
+      const user = userEvent.setup();
+      await fill(user, { start: '10:00', end: '12:02' });
+      await user.click(screen.getByRole('button', { name: 'Send invite' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('"Until" has already passed. Choose a later time.');
       expect(s.calls.some((c) => c.key === 'POST /visits')).toBe(false);
     });
 

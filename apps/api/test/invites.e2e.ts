@@ -110,6 +110,22 @@ describe('invites', () => {
       .expect(422);
   });
 
+  it('a pass that has already ended says so', async () => {
+    const { token } = await host();
+    const res = await http()
+      .post('/visits')
+      .set('Authorization', `Bearer ${token}`)
+      .send(inviteBody({ validFrom: hoursFromNow(-3), validTo: hoursFromNow(-1) }))
+      .expect(422);
+    expect(res.body.message).toBe('The "Until" time has already passed. Choose a later time.');
+    const before = await http()
+      .post('/visits')
+      .set('Authorization', `Bearer ${token}`)
+      .send(inviteBody({ validFrom: hoursFromNow(3), validTo: hoursFromNow(2) }))
+      .expect(422);
+    expect(before.body.message).toBe('The end time must be after the start time.');
+  });
+
   it('window over 24h rejected', async () => {
     const { token } = await host();
     await http()

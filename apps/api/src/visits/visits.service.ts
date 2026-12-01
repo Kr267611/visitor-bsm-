@@ -46,8 +46,11 @@ export class VisitsService {
     }
     const { businessId, premisesId } = user;
     const phone = requirePhone(input.visitorPhone);
-    if (input.validTo <= input.validFrom || input.validTo <= new Date()) {
+    if (input.validTo <= input.validFrom) {
       throw new ApiException(422, 'VALIDATION_FAILED', 'The end time must be after the start time.');
+    }
+    if (input.validTo <= new Date()) {
+      throw new ApiException(422, 'VALIDATION_FAILED', 'The "Until" time has already passed. Choose a later time.');
     }
     if (input.validTo.getTime() - input.validFrom.getTime() > MAX_WINDOW_MS) {
       throw new ApiException(422, 'VALIDATION_FAILED', 'A pass cannot be longer than 24 hours.');
