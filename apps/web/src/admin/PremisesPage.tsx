@@ -281,7 +281,7 @@ export function PremisesPage() {
         </form>
       </div>
       <section className="panel table-scroll">
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>Premises</th>
@@ -293,17 +293,17 @@ export function PremisesPage() {
           <tbody>
             {premises.data?.map((p) => (
               <tr key={p.id}>
-                <td>
+                <td className="stack-title">
                   {p.name} {p.isDefault && <span className="badge badge-brand">Default</span>}
                 </td>
-                <td className="mono">{p.code}</td>
-                <td>
+                <td className="mono" data-label="Kiosk code">{p.code}</td>
+                <td data-label="Gates">
                   {gates.data
                     ?.filter((gate) => gate.premisesId === p.id)
                     .map((gate) => gate.name)
                     .join(', ') || '-'}
                 </td>
-                <td>
+                <td className="stack-actions">
                   <div className="row">
                     <button type="button" onClick={() => setSelected(selected === p.id ? null : p.id)}>
                       {selected === p.id ? 'Hide settings' : 'Settings'}

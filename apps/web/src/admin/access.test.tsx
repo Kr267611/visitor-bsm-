@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AdminUser } from '@visitor/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeServer, Handlers, json, renderApp, signIn, USERS } from '../test/harness';
+import { fakeServer, Handlers, json, renderApp, signIn, unlabelledCells, USERS } from '../test/harness';
 
 vi.mock('socket.io-client', () => ({
   io: () => ({ on() {}, disconnect() {}, connect() {} }),
@@ -115,6 +115,8 @@ describe('access page', () => {
     expect(box('Dashboard', 'Deepak Mishra')).toBeDisabled();
     expect(within(rowOf('Deepak Mishra')).getByText('Only an admin can change an admin.')).toBeInTheDocument();
     expect(box('Dashboard', 'Suresh Jain')).not.toBeDisabled();
+    // Phone card view: read-only rows are labelled too.
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
   });
 
   it('search narrows the list by name', async () => {

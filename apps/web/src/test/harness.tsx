@@ -63,3 +63,14 @@ export function renderApp(route: string, server: FakeServer) {
     </QueryClientProvider>,
   );
 }
+
+/**
+ * On phones a `stack` table shows each row as a card. Every cell needs a label for that view,
+ * except the card title and the action buttons. Returns the cells that have none.
+ */
+export function unlabelledCells(table: HTMLTableElement): string[] {
+  if (!table.classList.contains('stack')) return ['table is missing the "stack" class'];
+  return [...table.querySelectorAll('tbody td')]
+    .filter((td) => !td.getAttribute('data-label') && !td.matches('.stack-title, .stack-actions'))
+    .map((td) => td.outerHTML.slice(0, 80));
+}

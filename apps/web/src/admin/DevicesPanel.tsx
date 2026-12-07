@@ -58,7 +58,7 @@ export function DevicesPanel() {
         </p>
       )}
       <section className="panel table-scroll">
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>Device</th>
@@ -69,11 +69,11 @@ export function DevicesPanel() {
           <tbody>
             {devices.data?.map((device) => (
               <tr key={device.id}>
-                <td>{device.name}</td>
-                <td>
+                <td className="stack-title">{device.name}</td>
+                <td data-label="User">
                   {device.user.name} ({device.user.role})
                 </td>
-                <td>
+                <td data-label="Status">
                   <RevokeAction device={device} />
                 </td>
               </tr>

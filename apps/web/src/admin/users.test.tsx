@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fakeServer, Handlers, json, renderApp, signIn, USERS } from '../test/harness';
+import { fakeServer, Handlers, json, renderApp, signIn, unlabelledCells, USERS } from '../test/harness';
 
 const premisesList = [{ id: 'p1', name: 'Head Office', code: 'ABC234', webSlug: 'head-office', isDefault: true, address: null }];
 const departments = [
@@ -94,6 +94,12 @@ describe('users panel', () => {
     expect(names()[0]).toBe('Alka Mishra');
     await user.click(screen.getByRole('button', { name: /Host/ }));
     expect(names().at(-1)).toBe('Alka Mishra');
+  });
+
+  it('every cell is labelled for the phone card view', async () => {
+    renderApp('/admin/users', server());
+    await screen.findByText('Abhishek Sah');
+    expect(unlabelledCells(screen.getByRole('table'))).toEqual([]);
   });
 
   it('brings the edit form into view when Edit is pressed far down the list, every time', async () => {

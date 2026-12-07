@@ -30,12 +30,12 @@ function PersonRow({ user, departments }: { user: AdminUser; departments: Depart
 
   return (
     <tr>
-      <td>
+      <td className="stack-title">
         <strong>{user.name}</strong>
         <span className="cell-sub">{ROLE_LABEL[user.role] ?? user.role}</span>
       </td>
-      <td className="mono">{user.phone}</td>
-      <td>
+      <td className="mono" data-label="Mobile">{user.phone}</td>
+      <td data-label="Department">
         <select
           aria-label={`Department of ${user.name}`}
           value={user.departmentId ?? ''}
@@ -49,7 +49,7 @@ function PersonRow({ user, departments }: { user: AdminUser; departments: Depart
           ))}
         </select>
       </td>
-      <td>
+      <td data-label="Designation">
         <select
           aria-label={`Designation of ${user.name}`}
           value={user.designation ?? ''}
@@ -67,7 +67,7 @@ function PersonRow({ user, departments }: { user: AdminUser; departments: Depart
           )}
         </select>
       </td>
-      <td aria-live="polite" className="small">
+      <td aria-live="polite" className="small stack-actions">
         {error ? (
           <span role="alert" className="error">
             {error}
@@ -222,7 +222,7 @@ export function DesignationsPage() {
             {users.data ? `${shown.length} people, ${withoutTitle} without a designation` : ''}
           </span>
         </div>
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>Name</th>

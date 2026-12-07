@@ -42,14 +42,14 @@ function AccessRow({ person, isSelf, readOnly }: { person: AdminUser; isSelf: bo
 
   return (
     <tr>
-      <td>
+      <td className="stack-title">
         <strong>{person.name}</strong>
         <span className="cell-sub">{ROLE_LABEL[person.role] ?? person.role}</span>
       </td>
       {MODULES.map((m) => {
         const locked = readOnly || (isSelf && m === 'users');
         return (
-          <td key={m} className="access-cell">
+          <td key={m} className="access-cell" data-label={MODULE_LABEL[m]}>
             <input
               type="checkbox"
               aria-label={`${MODULE_LABEL[m]} for ${person.name}`}
@@ -61,7 +61,7 @@ function AccessRow({ person, isSelf, readOnly }: { person: AdminUser; isSelf: bo
           </td>
         );
       })}
-      <td className="access-actions">
+      <td className="access-actions stack-actions">
         {readOnly && <span className="muted small">Only an admin can change an admin.</span>}
         {changed && (
           <>
@@ -122,7 +122,7 @@ export function AccessPage() {
         {users.data && !shown.length ? (
           <EmptyState title="No one found" hint="Try another name." />
         ) : (
-          <table className="access-table">
+          <table className="access-table stack">
             <thead>
               <tr>
                 <th scope="col">Person</th>

@@ -231,7 +231,7 @@ export function DashboardPage() {
           )}
         </div>
         {s.todayVisits.length ? (
-          <table>
+          <table className="stack">
             <thead>
               <tr>
                 <th>Visitor</th>
@@ -244,14 +244,14 @@ export function DashboardPage() {
             <tbody>
               {s.todayVisits.map((v) => (
                 <tr key={v.id}>
-                  <td>
+                  <td className="stack-title">
                     <strong>{v.visitorName}</strong>
                     {v.company && <span className="cell-sub">{v.company}</span>}
                   </td>
-                  <td>{v.hostName}</td>
-                  <td className="cell-wrap">{v.purposeNote ? `${v.purpose} — ${v.purposeNote}` : v.purpose}</td>
-                  <td>{v.checkedInAt ? TIME.format(new Date(v.checkedInAt)) : '-'}</td>
-                  <td>
+                  <td data-label="Host">{v.hostName}</td>
+                  <td className="cell-wrap" data-label="Purpose">{v.purposeNote ? `${v.purpose} — ${v.purposeNote}` : v.purpose}</td>
+                  <td data-label="Came in">{v.checkedInAt ? TIME.format(new Date(v.checkedInAt)) : '-'}</td>
+                  <td data-label="Status">
                     <StatusBadge status={v.status} />
                   </td>
                 </tr>

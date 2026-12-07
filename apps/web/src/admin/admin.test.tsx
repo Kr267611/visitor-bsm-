@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fakeServer, Handlers, json, renderApp, signIn, USERS } from '../test/harness';
+import { fakeServer, Handlers, json, renderApp, signIn, unlabelledCells, USERS } from '../test/harness';
 
 const premisesList = [
   { id: 'p1', name: 'Head Office', code: 'ABC234', webSlug: 'head-office', isDefault: true, address: null, purposes: ['Meeting', 'Interview'] },
@@ -177,6 +177,7 @@ describe('admin', () => {
 
       const row = (await screen.findByText('Finance')).closest('tr') as HTMLElement;
       expect(within(row).getByText('1')).toBeInTheDocument();
+      expect(unlabelledCells(row.closest('table') as HTMLTableElement)).toEqual([]);
       await user.click(within(row).getByRole('button', { name: 'Rename' }));
       const input = within(row).getByLabelText('New name for Finance');
       await user.clear(input);

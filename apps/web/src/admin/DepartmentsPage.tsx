@@ -117,7 +117,7 @@ function DepartmentRow({ dept, onError }: { dept: Department; onError(message: s
 
   return (
     <tr>
-      <td>
+      <td className="stack-title">
         {editing ? (
           <form
             className="row"
@@ -136,11 +136,11 @@ function DepartmentRow({ dept, onError }: { dept: Department; onError(message: s
           dept.name
         )}
       </td>
-      <td>
+      <td data-label="Designations">
         <Designations dept={dept} onError={onError} />
       </td>
-      <td>{dept.memberCount ?? 0}</td>
-      <td>
+      <td data-label="Members">{dept.memberCount ?? 0}</td>
+      <td className="stack-actions">
         {!editing && (
           <div className="row">
             <button type="button" onClick={() => setEditing(true)}>
@@ -208,7 +208,7 @@ export function DepartmentsPage() {
         </p>
       )}
       <section className="panel table-scroll">
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               <th>Department</th>

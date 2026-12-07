@@ -709,7 +709,7 @@ export function UsersPage() {
           <h2>List users</h2>
           <span className="muted small">{users.data ? `${shown.length} user(s)` : ''}</span>
         </div>
-        <table>
+        <table className="stack">
           <thead>
             <tr>
               {COLUMNS.map((c) => (
@@ -729,17 +729,17 @@ export function UsersPage() {
           <tbody>
             {shown.map((u) => (
               <tr key={u.id}>
-                <td>
+                <td className="stack-title">
                   <strong>{u.name}</strong>
                   {u.email && <span className="cell-sub">{u.email}</span>}
                 </td>
-                <td className="mono">{u.phone}</td>
-                <td>
+                <td className="mono" data-label="Mobile">{u.phone}</td>
+                <td data-label="Role">
                   <span className={`badge ${u.role === 'admin' ? 'badge-brand' : 'badge-neutral'}`}>{ROLE_LABEL[u.role] ?? u.role}</span>
                 </td>
-                <td>{deptName(u.departmentId) || '—'}</td>
-                <td>{u.designation || '—'}</td>
-                <td>
+                <td data-label="Department">{deptName(u.departmentId) || '—'}</td>
+                <td data-label="Designation">{u.designation || '—'}</td>
+                <td data-label="Host">
                   {canBeChosenAsHost(u) ? (
                     <span className="host-yes" title="Visitors can choose this person">
                       <span aria-hidden="true">✓ </span>Yes
@@ -750,10 +750,12 @@ export function UsersPage() {
                     </span>
                   )}
                 </td>
-                <td>{premisesNames(u) || '—'}</td>
-                <td className="nowrap">{u.createdAt ? formatDate(u.createdAt) : '—'}</td>
-                <td className={u.lastLoginAt ? 'nowrap' : 'muted nowrap'}>{formatLastLogin(u.lastLoginAt)}</td>
-                <td>
+                <td data-label="Premises">{premisesNames(u) || '—'}</td>
+                <td className="nowrap" data-label="Reg. date">{u.createdAt ? formatDate(u.createdAt) : '—'}</td>
+                <td className={u.lastLoginAt ? 'nowrap' : 'muted nowrap'} data-label="Last login">
+                  {formatLastLogin(u.lastLoginAt)}
+                </td>
+                <td className="stack-actions">
                   <div className="row row-actions">
                     <button type="button" aria-label={`Edit ${u.name}`} onClick={() => {
                         setPanel(u);

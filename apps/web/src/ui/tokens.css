@@ -542,3 +542,38 @@ textarea { resize: vertical; font: inherit; }
 /* QR form: people to choose from when saying whom you came to meet. */
 .host-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .host-results button { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--glass-line); border-radius: 12px; padding: 10px 12px; color: inherit; }
+
+/* Phones: a "stack" table shows each row as a card. Each cell's data-label becomes its line title;
+   the title cell heads the card and the action cell sits at the bottom. */
+@media (max-width: 640px) {
+  table.stack, table.stack tbody { display: block; width: 100%; }
+  table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.stack tr { display: grid; gap: 8px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  table.stack tbody tr:first-child { border-top: 0; }
+  /* Label in the first column (spanning every row the value needs), the value's parts stacked in the second. */
+  table.stack td {
+    display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); column-gap: 12px; row-gap: 0; align-items: start;
+    min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere;
+  }
+  table.stack td > * { grid-column: 2; min-width: 0; }
+  table.stack td > * + * { margin-top: 4px; }
+  .access-table.stack td.access-cell { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-block: 4px; }
+  .access-table.stack td.access-cell input { width: 22px; height: 22px; }
+  table.stack td::before {
+    content: attr(data-label); grid-column: 1; grid-row: 1 / span 8; padding-top: 0.15em;
+    font-family: var(--body); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
+  }
+  table.stack td.stack-title, table.stack td.stack-actions { display: block; }
+  table.stack td.stack-title::before, table.stack td.stack-actions::before { content: none; }
+  table.stack td.stack-title { font-size: 1.02rem; font-weight: 600; position: static; box-shadow: none; background: none; }
+  table.stack td.stack-actions { padding-top: 4px; }
+  table.stack td.stack-actions:empty { display: none; }
+  table.stack .row-actions, table.stack .row-actions .row { flex-wrap: wrap; }
+  table.stack td.stack-actions button:not(.link) { flex: 1 1 auto; min-height: 40px; }
+  table.stack .designations { min-width: 0; }
+  table.stack .designations input { max-width: none; }
+  .access-table.stack td.access-cell { text-align: left; }
+  .access-table.stack .access-actions { min-width: 0; white-space: normal; }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters > :first-child { grid-column: 1 / -1; }
+}
