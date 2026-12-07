@@ -14,7 +14,7 @@ import {
   type UserImportRow,
 } from '@visitor/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { EmptyState, PageHeader, ROLE_LABEL } from '../ui/Page';
@@ -77,6 +77,22 @@ const fromUser = (u: AdminUser): FormState => ({
 });
 
 /** New user and edit user share this form. Editing yourself locks what could lock you out. */
+/**
+ * The form opens at the top of the page, but Edit is often pressed far down the list.
+ * Bring the form into view and move keyboard focus to it.
+ */
+function useRevealOnOpen<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // Focus the form itself, not a field, so phones do not pop up the keyboard.
+    el.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
+
 function UserForm({
   editing,
   departments,
@@ -100,6 +116,7 @@ function UserForm({
   const [newPassword, setNewPassword] = useState('');
   const [passwordNote, setPasswordNote] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
+  const formRef = useRevealOnOpen<HTMLFormElement>();
 
   // With a single premises there is nothing to choose: tick it.
   const onlyPremisesId = premises.length === 1 ? premises[0].id : null;
@@ -167,7 +184,7 @@ function UserForm({
   }
 
   return (
-    <form className="form-card" onSubmit={save} aria-label={editing ? `Edit ${editing.name}` : 'New user'}>
+    <form ref={formRef} tabIndex={-1} className="form-card" onSubmit={save} aria-label={editing ? `Edit ${editing.name}` : 'New user'}>
       <h2>{editing ? `Edit ${editing.name}` : 'New user'}</h2>
       <div className="form-grid">
         <div>
@@ -353,6 +370,7 @@ function readText(file: File): Promise<string> {
 
 /** Upload many users from a CSV saved from Excel. All or nothing; every problem is listed by line. */
 function BulkUpload({ onDone }: { onDone(message: string | null): void }) {
+  const sectionRef = useRevealOnOpen<HTMLElement>();
   const api = useApi();
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<UserImportRow[] | null>(null);
@@ -403,7 +421,7 @@ function BulkUpload({ onDone }: { onDone(message: string | null): void }) {
   }
 
   return (
-    <section className="form-card" aria-label="Bulk upload">
+    <section ref={sectionRef} tabIndex={-1} className="form-card" aria-label="Bulk upload">
       <h2>Bulk upload</h2>
       <ol className="muted small upload-steps">
         <li>
@@ -531,6 +549,8 @@ export function UsersPage() {
   const premises = useQuery({ queryKey: ['admin', 'premises'], queryFn: () => api.admin.premises.list() });
   const departments = useQuery({ queryKey: ['admin', 'departments'], queryFn: () => api.admin.departments.list() });
   const [panel, setPanel] = useState<'new' | 'upload' | AdminUser | null>(null);
+  // Counts Edit presses, so pressing Edit again (even for the same person) brings the form back into view.
+  const [opened, setOpened] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [filters, setFilters] = useState({ q: '', department: '', role: '', premises: '', status: 'active', login: '' });
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'name', asc: true });
@@ -618,7 +638,7 @@ export function UsersPage() {
       {panel === 'upload' && <BulkUpload onDone={close} />}
       {(panel === 'new' || editing) && (
         <UserForm
-          key={editing?.id ?? 'new'}
+          key={`${editing?.id ?? 'new'}-${opened}`}
           editing={editing}
           departments={departments.data ?? []}
           premises={premises.data ?? []}
@@ -733,7 +753,11 @@ export function UsersPage() {
                 <td className={u.lastLoginAt ? 'nowrap' : 'muted nowrap'}>{formatLastLogin(u.lastLoginAt)}</td>
                 <td>
                   <div className="row row-actions">
-                    <button type="button" aria-label={`Edit ${u.name}`} onClick={() => setPanel(u)}>
+                    <button type="button" aria-label={`Edit ${u.name}`} onClick={() => {
+                        setPanel(u);
+                        setOpened((n) => n + 1);
+                      }}
+                    >
                       Edit
                     </button>
                     <ActiveToggle user={u} isSelf={u.id === me?.id} />

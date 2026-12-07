@@ -96,6 +96,29 @@ describe('users panel', () => {
     expect(names().at(-1)).toBe('Alka Mishra');
   });
 
+  it('brings the edit form into view when Edit is pressed far down the list, every time', async () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      renderApp('/admin/users', server());
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Edit Alka Mishra' }));
+      const form = await screen.findByRole('form', { name: 'Edit Alka Mishra' });
+      expect(scrolled).toContain(form);
+      expect(form).toHaveFocus();
+
+      // Pressing Edit again for the same person scrolls back to the form.
+      scrolled.length = 0;
+      await user.click(screen.getByRole('button', { name: 'Edit Alka Mishra' }));
+      expect(scrolled).toContain(await screen.findByRole('form', { name: 'Edit Alka Mishra' }));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('shows premises names to someone who cannot open the Premises page', async () => {
     renderApp('/admin/users', server({ 'GET /admin/premises': () => json(403, { code: 'MODULE_FORBIDDEN' }) }));
     const abhishek = await rowOf('Abhishek Sah');
