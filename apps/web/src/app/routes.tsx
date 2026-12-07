@@ -28,6 +28,8 @@ import { SelfCheckInPage } from '../visitor/SelfCheckInPage';
 
 // The camera scanner and its QR decoder load only when a guard opens this page.
 const ScanPage = lazy(() => import('../desk/ScanPage').then((m) => ({ default: m.ScanPage })));
+// The Excel reader loads only with this page.
+const PartiesPage = lazy(() => import('../admin/PartiesPage').then((m) => ({ default: m.PartiesPage })));
 
 const ALL_ROLES: Role[] = ['guard', 'employee', 'reception', 'security', 'admin'];
 
@@ -154,6 +156,16 @@ export function AppRoutes() {
           <Route element={<Allow module="departments" />}>
             <Route path="departments" element={<DepartmentsPage />} />
             <Route path="designations" element={<DesignationsPage />} />
+          </Route>
+          <Route element={<Allow module="parties" />}>
+            <Route
+              path="parties"
+              element={
+                <Suspense fallback={<p className="muted">Loading…</p>}>
+                  <PartiesPage />
+                </Suspense>
+              }
+            />
           </Route>
           {/* Old bookmarks. */}
           <Route path="members" element={<Navigate to="/admin/users" replace />} />

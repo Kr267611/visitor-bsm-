@@ -164,9 +164,9 @@ describe('users panel', () => {
     await user.selectOptions(within(form).getByLabelText('Designation'), 'Manager');
     await user.type(within(form).getByLabelText('Password (at least 6 characters)'), '482915');
     const access = within(form).getByRole('group', { name: 'Module access' });
-    // Every module can be ticked; reception starts with the gate screens and My visitors.
+    // Every module can be ticked; reception starts with the gate screens, My visitors and Parties.
     expect(within(access).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([
-      true, true, true, true, true, false, false, false, false,
+      true, true, true, true, true, false, false, false, true, false,
     ]);
     await user.click(within(access).getByLabelText('My visitors'));
     await user.click(within(form).getByRole('button', { name: 'Create user' }));
@@ -179,7 +179,7 @@ describe('users panel', () => {
       isHost: true,
       departmentId: 'd-mis',
       designation: 'Manager',
-      modules: ['dashboard', 'approvals', 'desk', 'register'],
+      modules: ['dashboard', 'approvals', 'desk', 'register', 'parties'],
       password: '482915',
     });
     expect(await screen.findByText('Ravi Kumar added.')).toBeInTheDocument();

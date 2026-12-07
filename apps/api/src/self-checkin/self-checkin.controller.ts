@@ -27,6 +27,8 @@ const checkInBody = z.object({
   purposeNote: z.string().trim().min(3, 'Please write a little about your visit.').max(300),
   /** Optional: without it the request goes to the reception desk. */
   hostId: z.string().uuid().optional(),
+  /** A regular party picked from the list; its name becomes the visitor's company. */
+  partyId: z.string().uuid().optional(),
   photoKey: z.string().min(1).max(300).optional(),
   consent: z.boolean(),
   location,
@@ -76,6 +78,12 @@ export class SelfCheckInController {
   ) {
     const { p } = await this.service.session(business, premises, token);
     return this.service.hosts(p, q.trim().slice(0, 60));
+  }
+
+  /** Regular parties by name or marka. No session, so it also works when OTP is on; it never lists the whole party list. */
+  @Get('parties')
+  async parties(@Param('business') business: string, @Param('premises') premises: string, @Query('q') q = '') {
+    return this.service.parties(business, premises, q.trim().slice(0, 60));
   }
 
   @Post('photo')

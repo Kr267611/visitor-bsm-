@@ -336,6 +336,55 @@ describe('QR self check-in without OTP', () => {
     renderApp('/p/acme/head-office', noOtp());
     expect(await screen.findByRole('link', { name: /You already sent a request from this phone/ })).toHaveAttribute('href', '/v/tok-9');
   });
+
+  describe('regular party', () => {
+    const withParties = (over: Handlers = {}) =>
+      noOtp({
+        [`GET ${BASE}/parties`]: ({ url }) =>
+          json(200, url.searchParams.get('q') === 'ram' ? [{ id: 'p1', name: 'RAM TEXTILES', marka: 'RAM TEX' }, { id: 'p2', name: 'Ramesh Silk', marka: null }] : []),
+        ...over,
+      });
+    const partySearches = (s: ReturnType<typeof withParties>) => s.calls.filter((c) => c.key === `GET ${BASE}/parties`);
+
+    it('the visitor types a party name or marka and picks it; Company hides and the request carries the party', async () => {
+      const s = withParties();
+      renderApp('/p/acme/head-office', s);
+      const user = userEvent.setup();
+      await fillForm(user);
+      expect(screen.getByText(/^Regular party\? Type your party name or marka/)).toBeInTheDocument();
+      const field = screen.getByLabelText('Party or marka');
+      await user.type(field, 'ra');
+      expect(partySearches(s)).toHaveLength(0);
+      await user.type(field, 'm');
+      await user.click(await screen.findByRole('button', { name: 'RAM TEXTILES · RAM TEX' }));
+      expect(screen.getByText('Party: RAM TEXTILES (RAM TEX)')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Company or firm')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Send request' }));
+
+      await waitFor(() => expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(true));
+      const body = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!.body;
+      expect(body.partyId).toBe('p1');
+      expect(body.company).toBeUndefined();
+    });
+
+    it('Change clears the party: Company comes back and no party is sent', async () => {
+      const s = withParties();
+      renderApp('/p/acme/head-office', s);
+      const user = userEvent.setup();
+      await fillForm(user);
+      await user.type(screen.getByLabelText('Party or marka'), 'ram');
+      await user.click(await screen.findByRole('button', { name: 'Ramesh Silk' }));
+      expect(screen.getByText('Party: Ramesh Silk')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Change party' }));
+      expect(screen.getByLabelText('Company or firm')).toHaveValue('ABC Traders');
+      await user.click(screen.getByRole('button', { name: 'Send request' }));
+
+      await waitFor(() => expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(true));
+      const body = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!.body;
+      expect(body.partyId).toBeUndefined();
+      expect(body.company).toBe('ABC Traders');
+    });
+  });
 });
 
 describe('premises QR poster', () => {

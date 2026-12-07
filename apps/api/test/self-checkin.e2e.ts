@@ -246,6 +246,58 @@ describe('QR self check-in', () => {
     expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: visit.id } })).status).toBe('APPROVED');
   });
 
+  describe('regular parties', () => {
+    const start = (base: string) => http().post(`${base}/start`).send({ phone: PHONE });
+    const party = (businessId: string, name: string, marka: string | null = null) =>
+      ctx.prisma.party.create({ data: { businessId, name, nameKey: name.toLowerCase(), marka } });
+
+    it('the form finds a party by name or marka after 3 letters, showing only name and marka', async () => {
+      const { base, business } = await setup();
+      await party(business.id, 'RAM TEXTILES', 'RAM TEX');
+      await party(business.id, 'Shree Fabrics');
+      for (let i = 1; i <= 10; i++) await party(business.id, `Tex Party ${String(i).padStart(2, '0')}`);
+      const other = await seedBusiness(ctx.prisma);
+      await party(other.id, 'RAM TEXTILES OTHER');
+
+      expect((await http().get(`${base}/parties?q=ra`).expect(200)).body).toEqual([]);
+      const byMarka = await http().get(`${base}/parties?q=ram%20tex`).expect(200);
+      expect(byMarka.body).toEqual([{ id: expect.any(String), name: 'RAM TEXTILES', marka: 'RAM TEX' }]);
+      const many = await http().get(`${base}/parties?q=tex`).expect(200);
+      expect(many.body).toHaveLength(8);
+      expect(Object.keys(many.body[0]).sort()).toEqual(['id', 'marka', 'name']);
+    });
+
+    it('a request with a party saves it on the visit and shows it as the company', async () => {
+      const { base, business, site } = await setup();
+      const ram = await party(business.id, 'RAM TEXTILES', 'RAM TEX');
+      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId: ram.id, company: 'Ignored' });
+      expect(res.status).toBe(201);
+      const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id }, include: { visitor: true } });
+      expect(visit.partyId).toBe(ram.id);
+      expect(visit.visitor.company).toBe('RAM TEXTILES (RAM TEX)');
+    });
+
+    it('when the marka is the party name, the company is just the name', async () => {
+      const { base, business, site } = await setup();
+      const p = await party(business.id, 'Shree Fabrics', 'SHREE FABRICS');
+      expect((await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId: p.id })).status).toBe(201);
+      const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id }, include: { visitor: true } });
+      expect(visit.visitor.company).toBe('Shree Fabrics');
+    });
+
+    it('an unknown party, or one from another business, is refused and nothing is saved', async () => {
+      const { base, site } = await setup();
+      const other = await seedBusiness(ctx.prisma);
+      const theirs = await party(other.id, 'RAM TEXTILES');
+      for (const partyId of [theirs.id, randomUUID()]) {
+        const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId });
+        expect(res.status).toBe(422);
+        expect(res.body.message).toBe('Please choose your party from the list again.');
+      }
+      expect(await ctx.prisma.visit.count({ where: { premisesId: site.id } })).toBe(0);
+    });
+  });
+
   describe('without OTP (the default)', () => {
     const start = (base: string, body: object = {}) => http().post(`${base}/start`).send({ phone: PHONE, ...body });
 

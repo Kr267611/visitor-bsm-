@@ -38,6 +38,13 @@ export interface Session {
   verified: boolean;
 }
 
+/** How a party shows as the visitor's company: the name, and the marka when it says something more. */
+export function partyCompany(party: { name: string; marka: string | null }): string {
+  const marka = party.marka?.trim();
+  const text = marka && marka.toLowerCase() !== party.name.trim().toLowerCase() ? `${party.name} (${marka})` : party.name;
+  return text.slice(0, 100);
+}
+
 export interface CheckInInput {
   name: string;
   company?: string;
@@ -45,6 +52,7 @@ export interface CheckInInput {
   purposeNote: string;
   /** Optional: without a host the request goes to the reception desk, which approves it. */
   hostId?: string;
+  partyId?: string;
   photoKey?: string;
   consent: boolean;
   location?: Location;
@@ -246,6 +254,24 @@ export class SelfCheckInService {
       );
   }
 
+  /** Search needs this many letters, and returns at most PARTY_RESULTS: the public form never hands out the whole list. */
+  static readonly PARTY_MIN_LETTERS = 3;
+  static readonly PARTY_RESULTS = 8;
+
+  async parties(businessSlug: string, premisesSlug: string, q: string) {
+    if (q.length < SelfCheckInService.PARTY_MIN_LETTERS) return [];
+    const p = await this.load(businessSlug, premisesSlug);
+    return this.prisma.party.findMany({
+      where: {
+        businessId: p.businessId,
+        OR: [{ name: { contains: q, mode: 'insensitive' } }, { marka: { contains: q, mode: 'insensitive' } }],
+      },
+      select: { id: true, name: true, marka: true },
+      orderBy: { nameKey: 'asc' },
+      take: SelfCheckInService.PARTY_RESULTS,
+    });
+  }
+
   photoPrefix(s: Session) {
     return `self/${s.premisesId}/${s.sid}/`;
   }
@@ -291,6 +317,11 @@ export class SelfCheckInService {
     // Without approval the visitor walks in, so someone must know they are coming.
     if (!needsApproval && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose who you came to meet.');
 
+    const party = input.partyId
+      ? await this.prisma.party.findFirst({ where: { id: input.partyId, businessId: p.businessId } })
+      : null;
+    if (input.partyId && !party) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose your party from the list again.');
+
     const known = await this.prisma.visitor.findUnique({
       where: { businessId_phone: { businessId: p.businessId, phone: s.phone } },
     });
@@ -313,7 +344,7 @@ export class SelfCheckInService {
     const link = inviteLink(token);
     const details = {
       name: input.name,
-      company: input.company,
+      company: party ? partyCompany(party) : input.company,
       photoKey,
       consentAt: now,
       consentVersion: process.env.CONSENT_VERSION,
@@ -364,6 +395,7 @@ export class SelfCheckInService {
           type: 'SELF',
           purpose: input.purpose,
           purposeNote: input.purposeNote,
+          partyId: party?.id ?? null,
           status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
           validFrom: now,
           validTo,

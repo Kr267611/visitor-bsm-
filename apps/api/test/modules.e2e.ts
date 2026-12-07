@@ -27,7 +27,7 @@ describe('module access per member', () => {
     const { site, token } = await setup();
     const guard = await seedUser(ctx.prisma, site.id, 'guard');
     const me = await http().get('/me').set(auth(token)).expect(200);
-    expect(me.body.modules).toEqual(['dashboard', 'approvals', 'desk', 'register', 'visitors', 'users', 'premises', 'departments', 'devices']);
+    expect(me.body.modules).toEqual(['dashboard', 'approvals', 'desk', 'register', 'visitors', 'users', 'premises', 'departments', 'parties', 'devices']);
     const guardMe = await http().get('/me').set(auth(await tokenFor(ctx, guard.id))).expect(200);
     expect(guardMe.body.modules).toEqual(['approvals', 'desk', 'register']);
   });

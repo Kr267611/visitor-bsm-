@@ -1,4 +1,4 @@
-import { ApiError, GeoPosition, normalizeIndianPhone, SelfCheckInHost, SelfCheckInSession } from '@visitor/shared';
+import { ApiError, GeoPosition, normalizeIndianPhone, Party, SelfCheckInHost, SelfCheckInSession } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -57,6 +57,14 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
   );
 }
 
+/** The party search needs this many letters (the server says the same). */
+const PARTY_MIN_LETTERS = 3;
+
+/** "RAM TEXTILES (RAM TEX)", or just the name when the marka adds nothing. */
+function partyLabel(p: Party): string {
+  return p.marka && p.marka.toLowerCase() !== p.name.toLowerCase() ? `${p.name} (${p.marka})` : p.name;
+}
+
 /**
  * Visitor self check-in from the premises QR poster. The visitor fills the whole form first,
  * then an OTP proves the phone and the request goes to the reception desk. Once approved,
@@ -83,6 +91,10 @@ export function SelfCheckInPage() {
   const [host, setHost] = useState<SelfCheckInHost | null>(null);
   const [hostQuery, setHostQuery] = useState('');
   const [hostResults, setHostResults] = useState<SelfCheckInHost[]>([]);
+  const [party, setParty] = useState<Party | null>(null);
+  const [partyQuery, setPartyQuery] = useState('');
+  const [partyResults, setPartyResults] = useState<Party[]>([]);
+  const lastPartyQuery = useRef('');
   const [location, setLocation] = useState<GeoPosition | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -158,6 +170,31 @@ export function SelfCheckInPage() {
     }
   }
 
+  /** Regular parties by name or marka. Needs no session, so it works with or without OTP. */
+  async function searchParties(q: string) {
+    setPartyQuery(q);
+    const text = q.trim();
+    lastPartyQuery.current = text;
+    if (text.length < PARTY_MIN_LETTERS) {
+      setPartyResults([]);
+      return;
+    }
+    try {
+      const found = await desk.parties(text);
+      // Typing fast sends several searches: only the latest one counts.
+      if (lastPartyQuery.current === text) setPartyResults(found);
+    } catch {
+      if (lastPartyQuery.current === text) setPartyResults([]);
+    }
+  }
+
+  function clearParty() {
+    setParty(null);
+    setPartyQuery('');
+    setPartyResults([]);
+    lastPartyQuery.current = '';
+  }
+
   /** Sends the request to the desk with a verified session. */
   async function sendRequest(current: SelfCheckInSession, where: GeoPosition | undefined) {
     try {
@@ -165,7 +202,9 @@ export function SelfCheckInPage() {
       if (photo) uploadedKey.current ??= (await desk.uploadPhoto(current.sessionToken, photo)).key;
       const result = await desk.checkIn(current.sessionToken, {
         name: name.trim(),
-        company: company.trim() || undefined,
+        // A picked party is saved as the company by the server.
+        company: party ? undefined : company.trim() || undefined,
+        partyId: party?.id,
         purpose,
         purposeNote: about.trim(),
         hostId: host?.id,
@@ -368,14 +407,57 @@ export function SelfCheckInPage() {
           required
         />
 
-        <label htmlFor="sc-company">Company or firm</label>
-        <input
-          id="sc-company"
-          value={company}
-          onChange={(e) => setCompany(e.target.value)}
-          autoComplete="organization"
-          placeholder="e.g. ABC Traders (leave blank if personal)"
-        />
+        <label htmlFor="sc-party">Party or marka</label>
+        {party ? (
+          <p className="row">
+            <strong>Party: {partyLabel(party)}</strong>{' '}
+            <button type="button" className="link" aria-label="Change party" onClick={clearParty}>
+              Change
+            </button>
+          </p>
+        ) : (
+          <>
+            <input
+              id="sc-party"
+              type="search"
+              value={partyQuery}
+              onChange={(e) => void searchParties(e.target.value)}
+              placeholder="Type party name or marka"
+              autoComplete="off"
+            />
+            {partyResults.length > 0 && (
+              <ul className="host-results">
+                {partyResults.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParty(p);
+                        setPartyResults([]);
+                      }}
+                    >
+                      {p.marka ? `${p.name} · ${p.marka}` : p.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted small">Regular party? Type your party name or marka and pick it from the list. Others leave this blank.</p>
+          </>
+        )}
+
+        {!party && (
+          <>
+            <label htmlFor="sc-company">Company or firm</label>
+            <input
+              id="sc-company"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              autoComplete="organization"
+              placeholder="e.g. ABC Traders (leave blank if personal)"
+            />
+          </>
+        )}
 
         <label htmlFor="sc-purpose">Purpose of visit</label>
         <select id="sc-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} required>

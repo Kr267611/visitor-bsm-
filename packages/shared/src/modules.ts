@@ -13,6 +13,7 @@ export const MODULES = [
   'users',
   'premises',
   'departments',
+  'parties',
   'devices',
 ] as const;
 export type Module = (typeof MODULES)[number];
@@ -26,6 +27,7 @@ export const MODULE_LABEL: Record<Module, string> = {
   users: 'Users & access',
   premises: 'Premises & gates',
   departments: 'Departments & designations',
+  parties: 'Parties',
   devices: 'Devices',
 };
 
@@ -34,7 +36,7 @@ export const ROLE_MODULES: Record<Role, readonly Module[]> = {
   super_admin: [],
   admin: MODULES,
   security: ['dashboard', 'approvals', 'desk', 'register', 'visitors', 'devices'],
-  reception: ['dashboard', 'approvals', 'desk', 'register', 'visitors'],
+  reception: ['dashboard', 'approvals', 'desk', 'register', 'visitors', 'parties'],
   guard: ['approvals', 'desk', 'register'],
   employee: ['visitors'],
 };

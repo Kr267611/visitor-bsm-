@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { DepartmentsController, DesignationsController } from './admin/departments.controller';
+import { PartiesController } from './admin/parties.controller';
 import { PremisesController } from './admin/premises.controller';
 import { ProfileController } from './admin/profile.controller';
 import { UsersController } from './admin/users.controller';
@@ -44,6 +45,7 @@ import { VisitsModule } from './visits/visits.module';
     HealthController,
     PremisesController,
     DepartmentsController,
+    PartiesController,
     DesignationsController,
     UsersController,
     ProfileController,

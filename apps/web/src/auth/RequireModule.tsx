@@ -24,6 +24,7 @@ const PAGE: Record<Module, string> = {
   users: '/admin/users',
   premises: '/admin/premises',
   departments: '/admin/departments',
+  parties: '/admin/parties',
   devices: '/admin/devices',
 };
 

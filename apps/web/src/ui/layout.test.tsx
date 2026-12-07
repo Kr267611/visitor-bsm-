@@ -45,11 +45,12 @@ const groups = () => within(menu()).getAllByRole('heading', { level: 2 }).map((h
 describe('side menu', () => {
   beforeEach(() => localStorage.clear());
 
-  it('reception sees Gate desk and My visitors groups', async () => {
+  it('reception sees Gate desk, My visitors, and Parties under Admin', async () => {
     signIn(USERS.reception);
     renderApp('/desk/pending', server());
     await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' });
-    expect(groups()).toEqual(['Gate desk', 'My visitors']);
+    expect(groups()).toEqual(['Gate desk', 'My visitors', 'Admin']);
+    expect(within(menu()).getByRole('link', { name: 'Parties' })).toBeInTheDocument();
     expect(within(menu()).queryByRole('link', { name: 'Users' })).toBeNull();
   });
 
@@ -191,7 +192,7 @@ describe('side menu', () => {
       signIn(USERS.reception);
       renderApp('/my', server({ 'GET /me': () => json(200, profile({ features: ['visitor_desk'] })) }));
       await screen.findByRole('heading', { level: 1, name: 'My visitors' });
-      await vi.waitFor(() => expect(groups()).toEqual(['My visitors']));
+      await vi.waitFor(() => expect(groups()).toEqual(['My visitors', 'Admin']));
       expect(within(menu()).queryByRole('link', { name: 'New invite' })).toBeNull();
     });
   });

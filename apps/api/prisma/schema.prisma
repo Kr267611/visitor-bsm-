@@ -79,6 +79,7 @@ model Business {
   departments Department[]
   visitors    Visitor[]
   visits      Visit[]
+  parties     Party[]
 
   @@map("businesses")
 }
@@ -147,6 +148,23 @@ model Department {
 
   @@unique([businessId, name])
   @@map("departments")
+}
+
+/// A regular party (customer or supplier) whose people visit. Only the name and marka come from the ERP.
+model Party {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  name       String
+  /// The name in small letters, trimmed: one party per name in any capitals.
+  nameKey    String   @map("name_key")
+  /// The ERP "Group" column.
+  marka      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  business   Business @relation(fields: [businessId], references: [id])
+  visits     Visit[]
+
+  @@unique([businessId, nameKey])
+  @@map("parties")
 }
 
 /// Job titles offered for one department (e.g. MIS: Executive, Manager). Members keep the chosen name.
@@ -285,6 +303,8 @@ model Visit {
   gatePassNo               String?     @unique @map("gate_pass_no")
   /// What the visitor carried out, written by the guard at check-out.
   itemsOut                 String?     @map("items_out")
+  /// The regular party the visitor picked on the QR form, if any.
+  partyId                  String?     @map("party_id") @db.Uuid
   createdAt                DateTime    @default(now()) @map("created_at")
   updatedAt                DateTime    @updatedAt @map("updated_at")
 
@@ -294,6 +314,7 @@ model Visit {
   premises Premises     @relation(fields: [premisesId], references: [id])
   inGate   Gate?        @relation("InGate", fields: [inGateId], references: [id])
   outGate  Gate?        @relation("OutGate", fields: [outGateId], references: [id])
+  party    Party?       @relation(fields: [partyId], references: [id], onDelete: SetNull)
   events   VisitEvent[]
   outbox   Outbox[]
 

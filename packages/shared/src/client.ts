@@ -298,6 +298,8 @@ export interface SelfCheckInRequest {
   purpose: string;
   /** Optional: without a host the request goes to the reception desk. */
   hostId?: string;
+  /** Optional: a regular party picked from the list. Its name is saved as the company. */
+  partyId?: string;
   photoKey?: string;
   consent: boolean;
   location?: GeoPosition;
@@ -306,6 +308,18 @@ export interface SelfCheckInRequest {
 }
 
 /** Someone a visitor can ask to meet: never a phone number. */
+/** A regular party (customer or supplier): the name and the marka (ERP "Group"). */
+export interface Party {
+  id: string;
+  name: string;
+  marka: string | null;
+}
+
+export interface PartyImportRow {
+  name: string;
+  marka?: string;
+}
+
 export interface SelfCheckInHost {
   id: string;
   name: string;
@@ -559,6 +573,8 @@ export function createApiClient(options: ApiClientOptions) {
             `${base}/hosts${queryString({ q })}`,
             withSession(session),
           ),
+        /** Regular parties by name or marka; empty under 3 letters. */
+        parties: (q: string) => request<Party[]>('GET', `${base}/parties${queryString({ q })}`, { anonymous: true }),
         uploadPhoto: (session: string, file: PhotoFile) =>
           request<{ key: string }>('POST', `${base}/photo`, { ...withSession(session), form: photoForm(file) }),
         checkIn: (session: string, body: SelfCheckInRequest) =>
@@ -606,6 +622,13 @@ export function createApiClient(options: ApiClientOptions) {
         remove: (id: string) => request<void>('DELETE', `/admin/departments/${id}`),
         addDesignation: (departmentId: string, name: string) =>
           request<Designation>('POST', `/admin/departments/${departmentId}/designations`, { body: { name } }),
+      },
+      parties: {
+        list: (q = '') => request<Party[]>('GET', `/admin/parties${queryString({ q: q.trim() || undefined })}`),
+        create: (body: { name: string; marka?: string | null }) => request<Party>('POST', '/admin/parties', { body }),
+        update: (id: string, body: { name: string; marka?: string | null }) => request<Party>('PATCH', `/admin/parties/${id}`, { body }),
+        remove: (id: string) => request<void>('DELETE', `/admin/parties/${id}`),
+        import: (rows: PartyImportRow[]) => request<{ added: number; updated: number }>('POST', '/admin/parties/import', { body: { rows } }),
       },
       designations: {
         rename: (id: string, name: string) => request<Designation>('PATCH', `/admin/designations/${id}`, { body: { name } }),

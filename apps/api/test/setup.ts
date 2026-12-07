@@ -41,7 +41,7 @@ export async function tokenFor(ctx: TestContext, userId: string): Promise<string
 /** Clears all data before each test. TRUNCATE does not fire the append-only trigger. */
 export async function resetData(ctx: TestContext): Promise<void> {
   await ctx.prisma.$executeRawUnsafe(
-    'TRUNCATE audit_logs, visit_events, outbox, refresh_tokens, devices, visits, visitors, user_premises, users, departments, gates, premises_settings, premises, businesses CASCADE',
+    'TRUNCATE audit_logs, visit_events, outbox, refresh_tokens, devices, visits, parties, visitors, user_premises, users, departments, gates, premises_settings, premises, businesses CASCADE',
   );
   await ctx.redis.client.flushdb();
   ctx.sms.sent.length = 0;
