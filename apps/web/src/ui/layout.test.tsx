@@ -119,6 +119,22 @@ describe('side menu', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('phone: the menu sheet closes on a tap outside it or on Escape, and the page behind does not scroll', async () => {
+    signIn(USERS.employee);
+    const { container } = renderApp('/my', server());
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Menu' });
+    await user.click(button);
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.click(container.querySelector('.menu-backdrop') as HTMLElement);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(document.body.style.overflow).toBe('');
+
+    await user.click(button);
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('backup person has its own page, not on the list page', async () => {
     signIn(USERS.employee);
     renderApp('/my', server());

@@ -577,3 +577,22 @@ textarea { resize: vertical; font: inherit; }
   .filters { grid-template-columns: 1fr 1fr; }
   .filters > :first-child { grid-column: 1 / -1; }
 }
+
+/* Phones: the full menu slides up from the bottom as a sheet over a dimmed page.
+   The round bar stays on top so its "More" button closes the sheet again. */
+.menu-backdrop { display: none; }
+@media (max-width: 860px) {
+  .menu-backdrop { display: block; position: fixed; inset: 0; z-index: 8; background: rgba(20, 32, 54, 0.38); animation: menu-fade 0.2s ease-out; }
+  .sidebar.sidebar-open {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 9;
+    margin: 0; height: auto; max-height: 85vh; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain;
+    gap: 14px; padding: 10px max(16px, env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border: 0; border-top: 1px solid var(--glass-line); border-radius: 24px 24px 0 0;
+    background: rgba(247, 250, 255, 0.97);
+    box-shadow: 0 -14px 40px rgba(30, 55, 100, 0.24);
+    animation: menu-sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sidebar.sidebar-open::before { content: ''; flex: none; align-self: center; width: 42px; height: 5px; border-radius: 999px; background: var(--line-strong); }
+}
+@keyframes menu-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes menu-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -1,6 +1,6 @@
 import { DESK_FEED_MODULES, hasAny, type Profile, type Role } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
@@ -128,6 +128,18 @@ function Shell() {
   const role = user?.role as Role;
   const close = () => setOpen(false);
 
+  // Phones: the open menu is a sheet over the page. The page behind stays put, and Escape closes it.
+  useEffect(() => {
+    if (!open) return;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   const data = live?.query.data;
   const approvals = data ? data.pending.length + data.needsCall.length : undefined;
   const navigate = useNavigate();
@@ -144,6 +156,7 @@ function Shell() {
         </button>
       </div>
 
+      {open && <div className="menu-backdrop" aria-hidden="true" onClick={close} />}
       <aside id="side-menu" className={`sidebar ${open ? 'sidebar-open' : ''}`}>
         <div className="brand-block">
           <span className="brand-mark" aria-hidden="true">
@@ -222,11 +235,7 @@ function Shell() {
           aria-label="More"
           aria-expanded={open}
           aria-controls="side-menu"
-          onClick={() => {
-            setOpen(!open);
-            // The full menu opens at the top of the page.
-            document.scrollingElement?.scrollTo?.({ top: 0 });
-          }}
+          onClick={() => setOpen(!open)}
         >
           <BottomIcon name="more" />
         </button>
