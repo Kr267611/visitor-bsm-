@@ -9,7 +9,11 @@ import { RedisService } from '../redis/redis.service';
 import { OtpService } from './otp.service';
 import { hashPassword, verifyPassword } from './password';
 
-const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * A sign-in lasts 7 days from the moment the password or OTP was entered. Refreshing the access
+ * token does not extend it, so everyone types their password again at least once a week.
+ */
+export const SESSION_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 const ROTATION_GRACE_MS = 30_000;
 const SELECTION_TTL_SEC = 5 * 60;
 const MAX_PASSWORD_FAILS = 10;
@@ -124,7 +128,7 @@ export class AuthService {
     // A real sign-in (password or OTP), not a token refresh: shown as "Last login" to admins.
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return {
-      ...(await this.issueTokens(user, device.id)),
+      ...(await this.issueTokens(user, device.id, new Date(device.createdAt.getTime() + SESSION_MAX_MS))),
       user: { id: user.id, name: user.name, role: user.role, businessId: user.businessId },
       deviceId: device.id,
     };
@@ -157,10 +161,14 @@ export class AuthService {
     });
     // If the response is lost or two tabs refresh at once, do not sign out: 30-second grace period.
     const graceOver = stored?.revokedAt && Date.now() - stored.revokedAt.getTime() > ROTATION_GRACE_MS;
+    // The session ends 7 days after sign-in. The device's start time also caps tokens issued
+    // before this limit existed (they were good for 30 days and renewed on every refresh).
+    const sessionEnd = stored && new Date(Math.min(stored.expiresAt.getTime(), stored.device.createdAt.getTime() + SESSION_MAX_MS));
     if (
       !stored ||
+      !sessionEnd ||
       graceOver ||
-      stored.expiresAt < new Date() ||
+      sessionEnd < new Date() ||
       stored.device.revokedAt ||
       !stored.user.isActive ||
       (stored.user.businessId && !stored.user.business?.isActive)
@@ -171,7 +179,8 @@ export class AuthService {
       where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    return this.issueTokens(stored.user, stored.deviceId);
+    // The new token keeps the same end time: refreshing never makes a session longer.
+    return this.issueTokens(stored.user, stored.deviceId, sessionEnd);
   }
 
   async logout(refreshToken: string): Promise<void> {
@@ -185,14 +194,14 @@ export class AuthService {
     ]);
   }
 
-  private async issueTokens(user: User, deviceId: string) {
+  private async issueTokens(user: User, deviceId: string, expiresAt: Date) {
     const refreshToken = randomBytes(32).toString('base64url');
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         deviceId,
         tokenHash: sha256(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+        expiresAt,
       },
     });
     const accessToken = await this.jwt.signAsync({ sub: user.id, deviceId, businessId: user.businessId });

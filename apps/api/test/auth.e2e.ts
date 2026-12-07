@@ -140,6 +140,34 @@ describe('auth', () => {
     await http().post('/auth/refresh').send({ refreshToken: first.refreshToken }).expect(401);
   });
 
+  it('a sign-in lasts 7 days from login; refreshing does not extend it', async () => {
+    const { site } = await seedSite(prisma);
+    const user = await seedUser(prisma, site.id);
+    const first = (await login(user.phone)).body;
+    const token = await prisma.refreshToken.findFirstOrThrow({ where: { deviceId: first.deviceId } });
+    const days = (token.expiresAt.getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThanOrEqual(7);
+
+    // Refresh: the new token ends at the same moment.
+    const second = (await http().post('/auth/refresh').send({ refreshToken: first.refreshToken }).expect(200)).body;
+    const rotated = await prisma.refreshToken.findFirstOrThrow({ where: { deviceId: first.deviceId, revokedAt: null } });
+    expect(rotated.expiresAt.getTime()).toBe(token.expiresAt.getTime());
+
+    // Eight days later the session is over, even if the app kept refreshing.
+    await prisma.device.update({ where: { id: first.deviceId }, data: { createdAt: new Date(Date.now() - 8 * 86_400_000) } });
+    await http().post('/auth/refresh').send({ refreshToken: second.refreshToken }).expect(401);
+  });
+
+  it('a sign-in from before the 7-day limit (30-day token) ends once 7 days have passed', async () => {
+    const { site } = await seedSite(prisma);
+    const user = await seedUser(prisma, site.id);
+    const s = (await login(user.phone)).body;
+    await prisma.refreshToken.updateMany({ where: { deviceId: s.deviceId }, data: { expiresAt: new Date(Date.now() + 20 * 86_400_000) } });
+    await prisma.device.update({ where: { id: s.deviceId }, data: { createdAt: new Date(Date.now() - 10 * 86_400_000) } });
+    await http().post('/auth/refresh').send({ refreshToken: s.refreshToken }).expect(401);
+  });
+
   it('revoked device cannot refresh', async () => {
     const { site } = await seedSite(prisma);
     const admin = await seedUser(prisma, site.id, 'admin');
