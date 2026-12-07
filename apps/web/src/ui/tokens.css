@@ -331,6 +331,7 @@ tbody tr:hover { background: rgba(226, 235, 248, 0.55); }
 
 /* Users panel */
 .notice-good { background: var(--good-soft); color: var(--good); }
+.host-yes { color: var(--good); font-weight: 600; white-space: nowrap; }
 .filter-panel { overflow: visible; padding: 12px; }
 .filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .filters > * { min-width: 0; }

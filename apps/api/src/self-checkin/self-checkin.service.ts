@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { VisitStatus } from '@prisma/client';
+import { HOST_ROLES } from '@visitor/shared';
 import { ApprovalTimerProcessor } from '../approvals/approval-timer.processor';
 import { OtpService } from '../auth/otp.service';
 import { ApiException } from '../common/api-exception';
@@ -21,7 +22,6 @@ const RETENTION_DAYS = 180;
 const MAX_ACCURACY_CREDIT_M = 100;
 /** Visits that count as "already here": scanning again shows these instead of creating a new one. */
 const ACTIVE: VisitStatus[] = ['INVITED', 'PENDING_APPROVAL', 'APPROVED', 'CHECKED_IN'];
-const HOST_ROLES = ['employee', 'reception', 'security', 'admin'] as const;
 
 export interface Location {
   lat: number;

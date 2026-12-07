@@ -36,6 +36,7 @@ export class ProfileController {
     return {
       ...me,
       premisesIds: premises.map((p) => p.premisesId),
+      premisesNames: premises.map((p) => p.premises.name),
       delegateName: delegate?.name ?? null,
       business,
       premises: premisesList,

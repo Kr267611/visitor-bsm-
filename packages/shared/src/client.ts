@@ -183,10 +183,14 @@ export interface AdminUser {
   isHost: boolean;
   isActive: boolean;
   premisesIds: string[];
+  /** Names of those premises, in the same order. */
+  premisesNames: string[];
   /** Ticked modules (empty = everything the role allows). On a Profile: what this person may open. */
   modules: Module[];
   /** Last sign-in with password or OTP; null if never. */
   lastLoginAt: string | null;
+  /** When the member was added. */
+  createdAt: string;
 }
 
 export interface MemberInput {

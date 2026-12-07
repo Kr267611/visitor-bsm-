@@ -62,11 +62,17 @@ export const USER_FIELDS = {
   isActive: true,
   modules: true,
   lastLoginAt: true,
-  premises: { select: { premisesId: true } },
+  createdAt: true,
+  premises: { select: { premisesId: true, premises: { select: { name: true } } } },
 } as const;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof USER_FIELDS }>;
-export const toUser = ({ premises, ...u }: UserRow) => ({ ...u, premisesIds: premises.map((p) => p.premisesId) });
+// Names travel with the user, so people who manage users without the Premises module still see them.
+export const toUser = ({ premises, ...u }: UserRow) => ({
+  ...u,
+  premisesIds: premises.map((p) => p.premisesId),
+  premisesNames: premises.map((p) => p.premises.name),
+});
 
 @RequireModule('users')
 @Controller('admin')

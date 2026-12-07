@@ -17,8 +17,10 @@ const member = (over: Partial<AdminUser> & Pick<AdminUser, 'id' | 'name' | 'role
   isHost: true,
   isActive: true,
   premisesIds: ['p1'],
+  premisesNames: ['Head Office'],
   modules: [],
   lastLoginAt: null,
+  createdAt: '2026-10-08T07:46:00.000Z',
   ...over,
 });
 const people = [

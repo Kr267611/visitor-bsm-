@@ -20,13 +20,15 @@ const person = (over: object = {}) => ({
   isHost: true,
   isActive: true,
   premisesIds: ['p1'],
+  premisesNames: ['Head Office'],
   modules: [],
   lastLoginAt: null,
+  createdAt: '2026-10-08T07:46:00.000Z',
   ...over,
 });
 const people = [
   person(),
-  person({ id: 'u2', name: 'Alka Mishra', phone: '+919198164246', role: 'guard', departmentId: 'd-qc', designation: null, lastLoginAt: new Date().toISOString() }),
+  person({ id: 'u2', name: 'Alka Mishra', phone: '+919198164246', role: 'guard', departmentId: 'd-qc', designation: null, isHost: true, lastLoginAt: new Date().toISOString(), createdAt: '2026-09-15T12:31:00.000Z' }),
   person({ id: 'u3', name: 'Zubin Old', phone: '+919811100003', departmentId: null, designation: null, isActive: false }),
   person({ id: USERS.admin.id, name: 'Deepak Mishra', phone: '+919753389708', role: 'admin', departmentId: null, designation: null }),
 ];
@@ -74,6 +76,37 @@ describe('users panel', () => {
     await user.selectOptions(screen.getByLabelText('Status filter'), '');
     await user.type(screen.getByLabelText('Search users'), 'exec');
     expect(names()).toEqual(['Abhishek Sah']);
+  });
+
+  it('shows host, premises and the date each person was added', async () => {
+    renderApp('/admin/users', server());
+    const abhishek = await rowOf('Abhishek Sah');
+    expect(within(abhishek).getByText('Yes')).toBeInTheDocument();
+    expect(within(abhishek).getByText('Head Office')).toBeInTheDocument();
+    expect(within(abhishek).getByText('08/10/2026')).toBeInTheDocument();
+    // A guard marked as a host still cannot be chosen by visitors.
+    const alka = await rowOf('Alka Mishra');
+    expect(within(alka).getByText('No')).toBeInTheDocument();
+    expect(within(alka).getByText('15/09/2026')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Reg\. date/ }));
+    expect(names()[0]).toBe('Alka Mishra');
+    await user.click(screen.getByRole('button', { name: /Host/ }));
+    expect(names().at(-1)).toBe('Alka Mishra');
+  });
+
+  it('shows premises names to someone who cannot open the Premises page', async () => {
+    renderApp('/admin/users', server({ 'GET /admin/premises': () => json(403, { code: 'MODULE_FORBIDDEN' }) }));
+    const abhishek = await rowOf('Abhishek Sah');
+    expect(within(abhishek).getByText('Head Office')).toBeInTheDocument();
+  });
+
+  it('shows the date added in India time, whatever the browser clock', async () => {
+    // 20:00 UTC on 7 Oct is 01:30 on 8 Oct in India.
+    renderApp('/admin/users', server({ 'GET /admin/users': () => json(200, [person({ createdAt: '2026-10-07T20:00:00.000Z' })]) }));
+    const abhishek = await rowOf('Abhishek Sah');
+    expect(within(abhishek).getByText('08/10/2026')).toBeInTheDocument();
   });
 
   it('sorts by a column, and again in reverse', async () => {

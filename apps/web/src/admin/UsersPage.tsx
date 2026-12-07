@@ -1,5 +1,6 @@
 import {
   ApiError,
+  canBeChosenAsHost,
   MODULE_LABEL,
   MODULES,
   PASSWORD_MIN,
@@ -507,13 +508,19 @@ function ActiveToggle({ user, isSelf }: { user: AdminUser; isSelf: boolean }) {
   );
 }
 
-type SortKey = 'name' | 'phone' | 'role' | 'department' | 'designation' | 'lastLogin';
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+type SortKey = 'name' | 'phone' | 'role' | 'department' | 'designation' | 'host' | 'premises' | 'added' | 'lastLogin';
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Mobile' },
   { key: 'role', label: 'Role' },
   { key: 'department', label: 'Department' },
   { key: 'designation', label: 'Designation' },
+  { key: 'host', label: 'Host' },
+  { key: 'premises', label: 'Premises' },
+  { key: 'added', label: 'Reg. date' },
   { key: 'lastLogin', label: 'Last login' },
 ];
 
@@ -530,6 +537,7 @@ export function UsersPage() {
   const setFilter = (patch: Partial<typeof filters>) => setFilters((f) => ({ ...f, ...patch }));
 
   const deptName = (id: string | null) => departments.data?.find((d) => d.id === id)?.name ?? '';
+  const premisesNames = (u: AdminUser) => (u.premisesNames ?? []).join(', ');
   const all = users.data ?? [];
   const activeCount = all.filter((u) => u.isActive).length;
 
@@ -562,6 +570,12 @@ export function UsersPage() {
           return deptName(u.departmentId).toLowerCase() || '￿';
         case 'designation':
           return (u.designation ?? '').toLowerCase() || '￿';
+        case 'host':
+          return canBeChosenAsHost(u) ? 0 : 1;
+        case 'premises':
+          return premisesNames(u).toLowerCase() || '￿';
+        case 'added':
+          return u.createdAt ? new Date(u.createdAt).getTime() : 0;
         case 'lastLogin':
           return u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : 0;
       }
@@ -703,6 +717,19 @@ export function UsersPage() {
                 </td>
                 <td>{deptName(u.departmentId) || '—'}</td>
                 <td>{u.designation || '—'}</td>
+                <td>
+                  {canBeChosenAsHost(u) ? (
+                    <span className="host-yes" title="Visitors can choose this person">
+                      <span aria-hidden="true">✓ </span>Yes
+                    </span>
+                  ) : (
+                    <span className="muted" title={u.role === 'guard' ? 'Guards are never hosts' : undefined}>
+                      No
+                    </span>
+                  )}
+                </td>
+                <td>{premisesNames(u) || '—'}</td>
+                <td className="nowrap">{u.createdAt ? formatDate(u.createdAt) : '—'}</td>
                 <td className={u.lastLoginAt ? 'nowrap' : 'muted nowrap'}>{formatLastLogin(u.lastLoginAt)}</td>
                 <td>
                   <div className="row row-actions">

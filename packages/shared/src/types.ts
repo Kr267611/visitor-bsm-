@@ -1,5 +1,12 @@
 export type Role = 'super_admin' | 'guard' | 'employee' | 'reception' | 'security' | 'admin';
 
+/** Roles a visitor can choose to meet. Guards are never hosts, even when marked as one. */
+export const HOST_ROLES = ['employee', 'reception', 'security', 'admin'] as const satisfies readonly Role[];
+
+/** Whether visitors can pick this person: marked as a host, active, and in a host role. */
+export const canBeChosenAsHost = (u: { isHost: boolean; isActive: boolean; role: Role }) =>
+  u.isHost && u.isActive && (HOST_ROLES as readonly Role[]).includes(u.role);
+
 import type { VisitStatus } from './status';
 
 export interface VisitSummary {

@@ -198,7 +198,12 @@ describe('module access per member', () => {
     const { site, token } = await setup();
     const member = await seedUser(ctx.prisma, site.id, 'employee', { passwordHash: await hashPassword('secret1') });
     let list = await http().get('/admin/users').set(auth(token)).expect(200);
-    expect(list.body.find((u: { id: string }) => u.id === member.id).lastLoginAt).toBeNull();
+    const row = list.body.find((u: { id: string }) => u.id === member.id);
+    expect(row.lastLoginAt).toBeNull();
+    // The list also says when each person was added.
+    expect(Number.isNaN(new Date(row.createdAt).getTime())).toBe(false);
+    // And the names of their premises, for people who cannot open the Premises page.
+    expect(row.premisesNames).toEqual([site.name]);
 
     const before = Date.now();
     const login = await http()
