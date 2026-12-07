@@ -1,4 +1,4 @@
-import type { PartyImportRow } from '@visitor/shared';
+import { normalizeIndianPhone, type PartyImportRow } from '@visitor/shared';
 import { unzipSync } from 'fflate';
 import { parseCsv } from './csv';
 
@@ -14,6 +14,8 @@ const UNREADABLE = 'This file could not be read. Upload the Excel (.xlsx) or CSV
 
 const NAME_HEADINGS = ['name', 'party', 'party name'];
 const MARKA_HEADINGS = ['group', 'marka'];
+/** In order of preference: the ERP has Mobile 1 and Mobile 2. */
+const MOBILE_HEADINGS = ['mobile 1', 'mobile', 'mobile no', 'mobile number', 'phone', 'mobile 2'];
 const TYPE_HEADING = 'account type';
 
 /**
@@ -27,13 +29,14 @@ export function isPartyAccount(type: string): boolean {
   return t.startsWith('CREDITORS');
 }
 
-/** Picks the name and marka (ERP "Group") columns by heading; every other column is ignored. */
+/** Picks the name, marka (ERP "Group") and mobile columns by heading; every other column is ignored. */
 export function partyRows(table: string[][]): PartyFileResult {
   const headings = (table[0] ?? []).map((h) => h.trim().toLowerCase());
   const nameAt = headings.findIndex((h) => NAME_HEADINGS.includes(h));
   if (nameAt < 0) return { rows: [], skipped: 0, error: NO_NAME };
   const markaAt = headings.findIndex((h) => MARKA_HEADINGS.includes(h));
   const typeAt = headings.indexOf(TYPE_HEADING);
+  const mobileAt = MOBILE_HEADINGS.map((h) => headings.indexOf(h)).filter((i) => i >= 0);
 
   const rows: PartyImportRow[] = [];
   let skipped = 0;
@@ -44,7 +47,9 @@ export function partyRows(table: string[][]): PartyFileResult {
       continue;
     }
     const marka = markaAt >= 0 ? (cells[markaAt] ?? '').trim() : '';
-    rows.push(marka ? { name, marka } : { name });
+    // The first column that holds a real number; the ERP often has "0" or nothing.
+    const mobile = mobileAt.map((i) => normalizeIndianPhone(cells[i] ?? '')).find(Boolean);
+    rows.push({ name, ...(marka && { marka }), ...(mobile && { mobile }) });
   }
   return { rows, skipped };
 }

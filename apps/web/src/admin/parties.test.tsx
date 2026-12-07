@@ -8,8 +8,8 @@ vi.mock('./partyFile', () => ({ readPartyFile: async () => reader.result }));
 vi.mock('socket.io-client', () => ({ io: () => ({ on: () => undefined, disconnect: () => undefined, connect: () => undefined }) }));
 
 const parties = [
-  { id: 'p1', name: 'RAM TEXTILES', marka: 'RAM TEX' },
-  { id: 'p2', name: 'Shree Fabrics', marka: null },
+  { id: 'p1', name: 'RAM TEXTILES', marka: 'RAM TEX', mobile: '+919876543210' },
+  { id: 'p2', name: 'Shree Fabrics', marka: null, mobile: null },
 ];
 
 function server(over: Handlers = {}) {
@@ -36,6 +36,12 @@ describe('parties page', () => {
     const table = await screen.findByRole('table');
     expect(await within(table).findByText('RAM TEXTILES')).toBeInTheDocument();
     expect(within(table).getByText('RAM TEX')).toBeInTheDocument();
+    // A serial number in front of each party.
+    expect(within(table).getByRole('columnheader', { name: 'No.' })).toBeInTheDocument();
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent)).toEqual(['1', '2']);
+    // Columns in order: No., Party, Marka, Mobile.
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['No.', 'Party', 'Marka', 'Mobile', '']);
+    expect(within(table).getByText('+919876543210')).toBeInTheDocument();
     expect(unlabelledCells(table as HTMLTableElement)).toEqual([]);
     const menu = screen.getByRole('navigation', { name: 'Main' });
     expect(within(menu).getByRole('link', { name: 'Parties' })).toHaveAttribute('href', '/admin/parties');
@@ -60,8 +66,24 @@ describe('parties page', () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Party name'), 'Ganesh Silk');
     await user.type(screen.getByLabelText('Marka (optional)'), 'GANESH');
+    await user.type(screen.getByLabelText('Mobile (optional)'), '98111 00003');
     await user.click(screen.getByRole('button', { name: 'Add party' }));
-    await waitFor(() => expect(s.calls.find((c) => c.key === 'POST /admin/parties')?.body).toEqual({ name: 'Ganesh Silk', marka: 'GANESH' }));
+    await waitFor(() =>
+      expect(s.calls.find((c) => c.key === 'POST /admin/parties')?.body).toEqual({ name: 'Ganesh Silk', marka: 'GANESH', mobile: '98111 00003' }),
+    );
+  });
+
+  it('edits the mobile number of a party', async () => {
+    const s = server({ 'PATCH /admin/parties/p2': () => json(200, { ...parties[1], mobile: '+919811100001' }) });
+    renderApp('/admin/parties', s);
+    const user = userEvent.setup();
+    const row = (await screen.findByText('Shree Fabrics')).closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.type(screen.getByLabelText('New mobile for Shree Fabrics'), '9811100001');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(s.calls.find((c) => c.key === 'PATCH /admin/parties/p2')?.body).toEqual({ name: 'Shree Fabrics', marka: null, mobile: '9811100001' }),
+    );
   });
 
   it('deletes a party after a confirm', async () => {

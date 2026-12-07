@@ -159,6 +159,8 @@ model Party {
   nameKey    String   @map("name_key")
   /// The ERP "Group" column.
   marka      String?
+  /// +91XXXXXXXXXX. For staff only: never sent to the public check-in form.
+  mobile     String?
   createdAt  DateTime @default(now()) @map("created_at")
   business   Business @relation(fields: [businessId], references: [id])
   visits     Visit[]

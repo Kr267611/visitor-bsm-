@@ -288,6 +288,15 @@ button.link:hover:not(:disabled) { background: none; }
 .toolbar .search { flex: 1 1 240px; display: grid; gap: 6px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+/* "stack" tables share the name with the .stack layout class; on wide screens they stay real tables,
+   so the headings line up with their columns. Phones turn them into cards (below). */
+table.stack { display: table; gap: 0; }
+/* A narrow serial-number column, and an action column only as wide as its buttons. */
+table td.col-num, table th.col-num { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+table td.col-actions, table th.col-actions { width: 1%; white-space: nowrap; }
+table td.col-actions .row { flex-wrap: nowrap; justify-content: flex-end; }
+/* A column only as wide as its longest entry, so the next column sits close to it. */
+table td.col-fit, table th.col-fit { width: 1%; white-space: nowrap; padding-right: 40px; }
 th, td { text-align: left; padding: 11px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
 th { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); border-top: 0; background: rgba(238, 243, 250, 0.7); }
 tbody tr { transition: background 0.15s; }
@@ -568,6 +577,10 @@ textarea { resize: vertical; font: inherit; }
   table.stack td.stack-title { font-size: 1.02rem; font-weight: 600; position: static; box-shadow: none; background: none; }
   table.stack td.stack-actions { padding-top: 4px; }
   table.stack td.stack-actions:empty { display: none; }
+  table.stack td.col-num { display: none; }
+  /* The desktop column sizing does not apply to cards. */
+  table.stack td.col-fit, table.stack td.col-actions { width: auto; white-space: normal; padding-right: 0; }
+  table.stack td.col-actions .row { justify-content: stretch; }
   table.stack .row-actions, table.stack .row-actions .row { flex-wrap: wrap; }
   table.stack td.stack-actions button:not(.link) { flex: 1 1 auto; min-height: 40px; }
   table.stack .designations { min-width: 0; }

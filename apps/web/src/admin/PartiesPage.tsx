@@ -29,12 +29,13 @@ export function inParts(rows: PartyImportRow[]): PartyImportRow[][] {
   return parts;
 }
 
-function PartyRow({ party, onError }: { party: Party; onError(message: string | null): void }) {
+function PartyRow({ party, number, onError }: { party: Party; number: number; onError(message: string | null): void }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(party.name);
   const [marka, setMarka] = useState(party.marka ?? '');
+  const [mobile, setMobile] = useState(party.mobile ?? '');
   const [confirming, setConfirming] = useState(false);
 
   async function run(work: () => Promise<unknown>) {
@@ -52,16 +53,27 @@ function PartyRow({ party, onError }: { party: Party; onError(message: string | 
   if (editing) {
     return (
       <tr>
-        <td className="stack-title" colSpan={3}>
+        <td className="col-num" data-label="No.">
+          {number}
+        </td>
+        <td className="stack-title" colSpan={4}>
           <form
             className="row"
             onSubmit={(e) => {
               e.preventDefault();
-              void run(() => api.admin.parties.update(party.id, { name: name.trim(), marka: marka.trim() || null }));
+              void run(() => api.admin.parties.update(party.id, { name: name.trim(), marka: marka.trim() || null, mobile: mobile.trim() || null }));
             }}
           >
             <input aria-label={`New name for ${party.name}`} value={name} onChange={(e) => setName(e.target.value)} required />
             <input aria-label={`New marka for ${party.name}`} value={marka} onChange={(e) => setMarka(e.target.value)} placeholder="Marka" />
+            <input
+              aria-label={`New mobile for ${party.name}`}
+              type="tel"
+              inputMode="tel"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="Mobile"
+            />
             <button type="submit">Save</button>
             <button type="button" onClick={() => setEditing(false)}>
               Cancel
@@ -74,9 +86,15 @@ function PartyRow({ party, onError }: { party: Party; onError(message: string | 
 
   return (
     <tr>
-      <td className="stack-title">{party.name}</td>
+      <td className="col-num" data-label="No.">
+        {number}
+      </td>
+      <td className="stack-title col-fit">{party.name}</td>
       <td data-label="Marka">{party.marka ?? <span className="muted">—</span>}</td>
-      <td className="stack-actions">
+      <td className="mono" data-label="Mobile">
+        {party.mobile ?? <span className="muted">—</span>}
+      </td>
+      <td className="stack-actions col-actions">
         <div className="row">
           <button type="button" onClick={() => setEditing(true)}>
             Edit
@@ -156,8 +174,8 @@ function UploadParties({ onError }: { onError(message: string | null): void }) {
         <label htmlFor="party-file">Upload party list</label>
         <input key={inputKey} id="party-file" type="file" accept=".xlsx,.xls,.csv" onChange={(e) => void choose(e)} disabled={busy} />
         <p className="muted small">
-          The ERP ledger list (Excel or CSV). Only the Name and Group (marka) columns are used. Staff, salary and bank accounts are
-          left out. New names are added and existing ones get the new marka; nothing is deleted.
+          The ERP ledger list (Excel or CSV). Only the Name, Group (marka) and Mobile columns are used. Staff, salary and bank accounts are
+          left out. New names are added and existing ones get the new marka and mobile; nothing is deleted.
         </p>
       </div>
       {ready && (
@@ -200,15 +218,17 @@ export function PartiesPage() {
   });
   const [name, setName] = useState('');
   const [marka, setMarka] = useState('');
+  const [mobile, setMobile] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   async function add(event: FormEvent) {
     event.preventDefault();
     setError(null);
     try {
-      await api.admin.parties.create({ name: name.trim(), marka: marka.trim() || null });
+      await api.admin.parties.create({ name: name.trim(), marka: marka.trim() || null, mobile: mobile.trim() || null });
       setName('');
       setMarka('');
+      setMobile('');
       await queryClient.invalidateQueries({ queryKey: KEY });
     } catch (e) {
       setError(errorMessage(e));
@@ -231,6 +251,10 @@ export function PartiesPage() {
           <label htmlFor="party-marka">Marka (optional)</label>
           <input id="party-marka" value={marka} onChange={(e) => setMarka(e.target.value)} />
         </div>
+        <div className="stack">
+          <label htmlFor="party-mobile">Mobile (optional)</label>
+          <input id="party-mobile" type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+        </div>
         <button type="submit" className="primary">
           Add party
         </button>
@@ -248,7 +272,7 @@ export function PartiesPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Name or marka"
+            placeholder="Name, marka or mobile"
             autoComplete="off"
           />
           <p className="muted small">Shows up to 200 parties; search to find the rest.</p>
@@ -258,13 +282,15 @@ export function PartiesPage() {
         <table className="stack">
           <thead>
             <tr>
-              <th>Party</th>
+              <th className="col-num">No.</th>
+              <th className="col-fit">Party</th>
               <th>Marka</th>
-              <th />
+              <th>Mobile</th>
+              <th className="col-actions" />
             </tr>
           </thead>
           <tbody>
-            {parties.data?.map((p) => <PartyRow key={p.id} party={p} onError={setError} />)}
+            {parties.data?.map((p, i) => <PartyRow key={p.id} party={p} number={i + 1} onError={setError} />)}
           </tbody>
         </table>
         {parties.data?.length === 0 &&

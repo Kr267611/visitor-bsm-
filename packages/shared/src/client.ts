@@ -307,19 +307,29 @@ export interface SelfCheckInRequest {
   purposeNote: string;
 }
 
-/** Someone a visitor can ask to meet: never a phone number. */
 /** A regular party (customer or supplier): the name and the marka (ERP "Group"). */
 export interface Party {
   id: string;
   name: string;
   marka: string | null;
+  /** +91XXXXXXXXXX. Staff pages only: the public check-in form never gets it. */
+  mobile?: string | null;
 }
 
 export interface PartyImportRow {
   name: string;
   marka?: string;
+  mobile?: string;
 }
 
+/** What staff type in to add or edit a party. An empty mobile clears it. */
+export interface PartyInput {
+  name: string;
+  marka?: string | null;
+  mobile?: string | null;
+}
+
+/** Someone a visitor can ask to meet: never a phone number. */
 export interface SelfCheckInHost {
   id: string;
   name: string;
@@ -625,8 +635,8 @@ export function createApiClient(options: ApiClientOptions) {
       },
       parties: {
         list: (q = '') => request<Party[]>('GET', `/admin/parties${queryString({ q: q.trim() || undefined })}`),
-        create: (body: { name: string; marka?: string | null }) => request<Party>('POST', '/admin/parties', { body }),
-        update: (id: string, body: { name: string; marka?: string | null }) => request<Party>('PATCH', `/admin/parties/${id}`, { body }),
+        create: (body: PartyInput) => request<Party>('POST', '/admin/parties', { body }),
+        update: (id: string, body: PartyInput) => request<Party>('PATCH', `/admin/parties/${id}`, { body }),
         remove: (id: string) => request<void>('DELETE', `/admin/parties/${id}`),
         import: (rows: PartyImportRow[]) => request<{ added: number; updated: number }>('POST', '/admin/parties/import', { body: { rows } }),
       },

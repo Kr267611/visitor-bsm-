@@ -16,7 +16,7 @@ describe('party list from the ERP', () => {
     ]);
     expect(result.error).toBeUndefined();
     expect(result.rows).toEqual([
-      { name: 'RAM TEXTILES', marka: 'RAM TEX' },
+      { name: 'RAM TEXTILES', marka: 'RAM TEX', mobile: '+919876543210' },
       { name: 'Shree Colours' },
       { name: 'Patel Agency', marka: 'PATEL' },
     ]);
@@ -31,6 +31,29 @@ describe('party list from the ERP', () => {
     ]);
     expect(result.rows).toEqual([{ name: 'Ganesh Silk', marka: 'GANESH' }, { name: 'Kumar Traders' }]);
     expect(result.skipped).toBe(0);
+  });
+
+  it('takes the mobile number from Mobile 1, or Mobile 2 when Mobile 1 is empty or not a number', () => {
+    const result = partyRows([
+      ['Name', 'Group', 'Mobile 1', 'Mobile 2'],
+      ['RAM TEXTILES', 'RAM TEX', '98765 43210', '9811100001'],
+      ['Shree Fabrics', '', '0', '9811100002'],
+      ['Ganesh Silk', '', '', ''],
+      ['Kumar Traders', '', '12345', ''],
+    ]);
+    expect(result.rows).toEqual([
+      { name: 'RAM TEXTILES', marka: 'RAM TEX', mobile: '+919876543210' },
+      { name: 'Shree Fabrics', mobile: '+919811100002' },
+      { name: 'Ganesh Silk' },
+      { name: 'Kumar Traders' },
+    ]);
+  });
+
+  it('a single "Mobile No" or "Phone" column works too', () => {
+    expect(partyRows([['Party Name', 'Mobile No'], ['Ganesh Silk', '+91 98111 00003']]).rows).toEqual([
+      { name: 'Ganesh Silk', mobile: '+919811100003' },
+    ]);
+    expect(partyRows([['Name', 'Phone'], ['Ganesh Silk', '9811100004']]).rows).toEqual([{ name: 'Ganesh Silk', mobile: '+919811100004' }]);
   });
 
   it('a file without a Name column is explained', () => {
