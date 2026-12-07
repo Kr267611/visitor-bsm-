@@ -94,6 +94,17 @@ input:not([type='checkbox']):not([type='file']):focus, select:focus, textarea:fo
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Password box with an eye button inside the right edge */
+.password-input { position: relative; flex: 1 1 200px; min-width: 0; }
+.password-input input:not([type='checkbox']) { padding-right: 48px; }
+.password-input .password-eye {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  width: 40px; height: 36px; min-height: 0; padding: 0;
+  display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--muted); box-shadow: none;
+}
+.password-input .password-eye:hover:not(:disabled) { background: transparent; color: var(--ink); }
+
 button {
   min-height: 40px;
   padding: 8px 16px;
@@ -349,7 +360,7 @@ tbody tr:hover { background: rgba(226, 235, 248, 0.55); }
 .upload-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .problem-list { margin: 0; padding: 10px 14px 10px 28px; border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--bad); display: grid; gap: 4px; max-height: 260px; overflow: auto; }
 .password-reset { border-top: 1px solid var(--line); padding-top: 14px; }
-.password-reset input { max-width: 240px; }
+.password-reset .password-input { flex: 0 1 260px; }
 .saved { color: var(--good); font-weight: 500; }
 .row-actions, .row-actions .row { flex-wrap: nowrap; gap: 8px; }
 .nowrap { white-space: nowrap; }

@@ -213,7 +213,17 @@ describe('users panel', () => {
     renderApp('/admin/users', s);
     const user = userEvent.setup();
     await user.click(within(await rowOf('Abhishek Sah')).getByRole('button', { name: 'Edit Abhishek Sah' }));
-    await user.type(screen.getByLabelText('Set a new password'), 'fresh1');
+    const box = screen.getByLabelText('Set a new password');
+    // Too short: an error. Typing more clears it, so an old error never sits under a good password.
+    await user.type(box, 'fresh');
+    await user.click(screen.getByRole('button', { name: 'Set password' }));
+    expect(await screen.findByText('Password must be at least 6 characters.')).toBeInTheDocument();
+    await user.type(box, '1');
+    expect(screen.queryByText('Password must be at least 6 characters.')).not.toBeInTheDocument();
+    // The eye shows what was typed.
+    const form = screen.getByRole('form', { name: 'Edit Abhishek Sah' });
+    await user.click(within(form).getAllByRole('button', { name: 'Show password' }).at(-1)!);
+    expect(box).toHaveAttribute('type', 'text');
     await user.click(screen.getByRole('button', { name: 'Set password' }));
     expect(await screen.findByText(/signed out of other devices/)).toBeInTheDocument();
     expect(s.calls.find((c) => c.key === 'PUT /admin/users/u1/password')!.body).toEqual({ password: 'fresh1' });

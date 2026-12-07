@@ -3,6 +3,7 @@ import { FormEvent, ReactNode, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from './AuthProvider';
+import { PasswordInput } from '../ui/PasswordInput';
 
 const DEVICE = 'Web browser';
 
@@ -182,9 +183,8 @@ export function LoginPage() {
             required
           />
           <label htmlFor="password">Password</label>
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

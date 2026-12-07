@@ -2,6 +2,7 @@ import { PASSWORD_MIN as MIN } from '@visitor/shared';
 import { FormEvent, useState } from 'react';
 import { errorMessage, useApi } from '../api';
 import { PageHeader } from '../ui/Page';
+import { PasswordInput } from '../ui/PasswordInput';
 
 /** Set or change your own password. Users who signed in with OTP set the first one without a current password. */
 export function PasswordPage() {
@@ -40,9 +41,8 @@ export function PasswordPage() {
         <div className="form-grid">
           <div>
             <label htmlFor="pw-current">Current password</label>
-            <input
+            <PasswordInput
               id="pw-current"
-              type="password"
               autoComplete="current-password"
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
@@ -51,11 +51,11 @@ export function PasswordPage() {
           </div>
           <div>
             <label htmlFor="pw-new">New password</label>
-            <input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
+            <PasswordInput id="pw-new" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
           </div>
           <div>
             <label htmlFor="pw-again">Confirm new password</label>
-            <input id="pw-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
+            <PasswordInput id="pw-again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
           </div>
         </div>
         {error && (

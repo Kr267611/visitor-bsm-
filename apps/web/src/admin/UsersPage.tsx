@@ -20,6 +20,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { EmptyState, PageHeader, ROLE_LABEL } from '../ui/Page';
 import { rowsFromCsv, TEMPLATE_CSV } from './csv';
 import { modulesToSave, ticksFor } from './moduleTicks';
+import { PasswordInput } from '../ui/PasswordInput';
 
 const ROLES: { value: Exclude<Role, 'super_admin'>; label: string }[] = [
   { value: 'employee', label: 'Employee' },
@@ -258,9 +259,8 @@ function UserForm({
         {!editing && (
           <div>
             <label htmlFor="u-password">Password (at least {PASSWORD_MIN} characters)</label>
-            <input
+            <PasswordInput
               id="u-password"
-              type="password"
               autoComplete="new-password"
               minLength={PASSWORD_MIN}
               value={form.password}
@@ -335,12 +335,14 @@ function UserForm({
         <div className="stack password-reset">
           <label htmlFor="u-new-password">Set a new password</label>
           <div className="row">
-            <input
+            <PasswordInput
               id="u-new-password"
-              type="password"
               autoComplete="new-password"
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                setPasswordNote(null);
+              }}
             />
             <button type="button" onClick={() => void resetPassword()}>
               Set password
