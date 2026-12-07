@@ -193,10 +193,10 @@ function Shell() {
             <MenuGroup title="Admin">
               {can('users') && <MenuLink to="/admin/users" label="Users" onPick={close} />}
               {can('users') && <MenuLink to="/admin/access" label="Access" onPick={close} />}
+              {can('parties') && <MenuLink to="/admin/parties" label="Parties" onPick={close} />}
               {can('premises') && <MenuLink to="/admin/premises" label="Premises & gates" onPick={close} />}
               {can('departments') && <MenuLink to="/admin/departments" label="Departments" onPick={close} />}
               {can('departments') && <MenuLink to="/admin/designations" label="Designations" onPick={close} />}
-              {can('parties') && <MenuLink to="/admin/parties" label="Parties" onPick={close} />}
               {can('devices') && <MenuLink to="/admin/devices" label="Devices" onPick={close} />}
             </MenuGroup>
           )}

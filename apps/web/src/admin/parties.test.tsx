@@ -34,11 +34,14 @@ describe('parties page', () => {
     renderApp('/admin/parties', server());
     expect(await screen.findByRole('heading', { level: 1, name: 'Parties' })).toBeInTheDocument();
     const table = await screen.findByRole('table');
-    expect(within(table).getByText('RAM TEXTILES')).toBeInTheDocument();
+    expect(await within(table).findByText('RAM TEXTILES')).toBeInTheDocument();
     expect(within(table).getByText('RAM TEX')).toBeInTheDocument();
     expect(unlabelledCells(table as HTMLTableElement)).toEqual([]);
     const menu = screen.getByRole('navigation', { name: 'Main' });
     expect(within(menu).getByRole('link', { name: 'Parties' })).toHaveAttribute('href', '/admin/parties');
+    // In the menu, Parties sits right under Users and Access.
+    const admin = within(menu).getAllByRole('link').map((l) => l.textContent?.trim());
+    expect(admin.slice(admin.indexOf('Users'), admin.indexOf('Users') + 3)).toEqual(['Users', 'Access', 'Parties']);
   });
 
   it('searching asks the server for matching names or markas', async () => {

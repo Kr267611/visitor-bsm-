@@ -166,7 +166,7 @@ describe('users panel', () => {
     const access = within(form).getByRole('group', { name: 'Module access' });
     // Every module can be ticked; reception starts with the gate screens, My visitors and Parties.
     expect(within(access).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([
-      true, true, true, true, true, false, false, false, true, false,
+      true, true, true, true, true, false, true, false, false, false,
     ]);
     await user.click(within(access).getByLabelText('My visitors'));
     await user.click(within(form).getByRole('button', { name: 'Create user' }));

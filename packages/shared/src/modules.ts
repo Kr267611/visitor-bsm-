@@ -11,9 +11,9 @@ export const MODULES = [
   'register',
   'visitors',
   'users',
+  'parties',
   'premises',
   'departments',
-  'parties',
   'devices',
 ] as const;
 export type Module = (typeof MODULES)[number];
@@ -25,9 +25,9 @@ export const MODULE_LABEL: Record<Module, string> = {
   register: 'Gate register',
   visitors: 'My visitors',
   users: 'Users & access',
+  parties: 'Parties',
   premises: 'Premises & gates',
   departments: 'Departments & designations',
-  parties: 'Parties',
   devices: 'Devices',
 };
 
