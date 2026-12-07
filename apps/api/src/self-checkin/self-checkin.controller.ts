@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { Public } from '../auth/roles.decorator';
+import { ApiException } from '../common/api-exception';
 import { parseBody, requirePhone } from '../common/parse';
 import { photoInterceptor, requireJpeg } from '../storage/uploads.controller';
 import { SelfCheckInService } from './self-checkin.service';
@@ -100,15 +101,10 @@ export class SelfCheckInController {
     return this.service.checkIn(p, s, parseBody(checkInBody, body));
   }
 
+  /** Visitors never check themselves out: the guard scans their pass, so every exit is seen at the gate. Kept for pages still open. */
   @Post('check-out')
-  @HttpCode(200)
-  async checkOut(
-    @Param('business') business: string,
-    @Param('premises') premises: string,
-    @Headers(SESSION_HEADER) token: string | undefined,
-  ) {
-    const { p, s } = await this.service.session(business, premises, token);
-    return this.service.checkOut(p, s);
+  checkOut(): never {
+    throw new ApiException(403, 'FORBIDDEN', 'Please show your pass to the guard at the gate to check out.');
   }
 }
 

@@ -396,24 +396,4 @@ export class SelfCheckInService {
     if (needsApproval && host) await this.timers.schedule(visit.id);
     return { status: visit.status, token, existing: false };
   }
-
-  /** Self check-out: the visitor scans the premises QR again on the way out. */
-  async checkOut(p: LoadedPremises, s: Session) {
-    if (!s.verified) throw new ApiException(403, 'FORBIDDEN', 'Please check out with the security guard at the gate.');
-    const visit = await this.prisma.visit.findFirst({
-      where: { businessId: p.businessId, premisesId: p.id, visitor: { phone: s.phone }, status: 'CHECKED_IN' },
-      orderBy: { checkedInAt: 'desc' },
-    });
-    if (!visit) throw new ApiException(409, 'NOT_CHECKED_IN', 'You are not checked in at this premises.');
-    const updated = await runInTenant(p.businessId, () =>
-      this.lifecycle.apply({
-        visitId: visit.id,
-        action: 'CHECK_OUT',
-        actorId: null,
-        meta: { method: 'self' },
-        patch: { checkedOutAt: new Date() },
-      }),
-    );
-    return { status: updated.status };
-  }
 }

@@ -177,6 +177,7 @@ function Shell() {
               )}
               {can('desk') && <MenuLink to="/desk/expected" label="Expected" count={data?.expected.length} onPick={close} />}
               {can('desk') && <MenuLink to="/desk/inside" label="Inside" count={data?.inside.length} onPick={close} />}
+              {can('desk') && <MenuLink to="/desk/scan" label="Scan pass" onPick={close} />}
               {can('register') && <MenuLink to="/desk/register" label="Gate register" onPick={close} />}
               {can('approvals') && <AlertControls sound={alerts.sound} setSound={alerts.setSound} />}
             </MenuGroup>

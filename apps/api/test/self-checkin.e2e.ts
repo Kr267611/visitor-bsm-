@@ -96,11 +96,18 @@ describe('QR self check-in', () => {
       .send({ qr: approved.body.pass, gateId: gate.id, mode: 'IN', clientEventId: randomUUID() })
       .expect(200);
 
-    // Scanning the poster again on the way out.
+    // On the way out the visitor cannot check themselves out: the guard scans their pass.
     const again = await verify(base);
     expect(again.activeVisit?.status).toBe('CHECKED_IN');
-    const out = await http().post(`${base}/check-out`).set('x-checkin-session', again.sessionToken).expect(200);
-    expect(out.body.status).toBe('CHECKED_OUT');
+    const self = await http().post(`${base}/check-out`).set('x-checkin-session', again.sessionToken).expect(403);
+    expect(self.body.message).toBe('Please show your pass to the guard at the gate to check out.');
+    const out = await http()
+      .post('/gate/scan')
+      .set('Authorization', `Bearer ${await tokenFor(ctx, guard.id)}`)
+      .send({ qr: approved.body.pass, gateId: gate.id, mode: 'OUT', clientEventId: randomUUID() })
+      .expect(200);
+    expect(out.body.result).toBe('CHECKED_OUT');
+    expect(out.body.gatePassNo).toMatch(/^GP-\d{4}-\d{5}$/);
     const events = await ctx.prisma.visitEvent.findMany({ where: { visitId: visit.id }, orderBy: { occurredAt: 'asc' } });
     expect(events.map((e) => e.type)).toEqual(['CREATED', 'APPROVE', 'CHECK_IN', 'CHECK_OUT']);
     expect(events.every((e) => e.businessId === visit.businessId)).toBe(true);
@@ -432,11 +439,11 @@ describe('QR self check-in', () => {
       await http().get(`${otherBase}/hosts`).set('x-checkin-session', sessionToken).expect(401);
     });
 
-    it('check-out without being inside is refused', async () => {
+    it('self check-out is refused even after OTP: only the guard checks visitors out', async () => {
       const { base } = await setup();
       const { sessionToken } = await verify(base);
       const res = await http().post(`${base}/check-out`).set('x-checkin-session', sessionToken);
-      expect(res.status).toBe(409);
+      expect(res.status).toBe(403);
     });
   });
 });

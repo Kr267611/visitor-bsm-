@@ -1,4 +1,5 @@
 import type { Module, Role } from '@visitor/shared';
+import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { DevicesPanel } from '../admin/DevicesPanel';
 import { DepartmentsPage } from '../admin/DepartmentsPage';
@@ -24,6 +25,9 @@ import { Layout } from '../ui/Layout';
 import { InvitePage } from '../visitor/InvitePage';
 import { PrivacyPage } from '../visitor/PrivacyPage';
 import { SelfCheckInPage } from '../visitor/SelfCheckInPage';
+
+// The camera scanner and its QR decoder load only when a guard opens this page.
+const ScanPage = lazy(() => import('../desk/ScanPage').then((m) => ({ default: m.ScanPage })));
 
 const ALL_ROLES: Role[] = ['guard', 'employee', 'reception', 'security', 'admin'];
 
@@ -112,6 +116,14 @@ export function AppRoutes() {
           <Route element={<Allow module="desk" />}>
             <Route path="expected" element={<DeskPage key="expected" section="expected" />} />
             <Route path="inside" element={<DeskPage key="inside" section="inside" />} />
+            <Route
+              path="scan"
+              element={
+                <Suspense fallback={<p className="muted">Opening the camera…</p>}>
+                  <ScanPage />
+                </Suspense>
+              }
+            />
           </Route>
           <Route element={<Allow module="register" />}>
             <Route path="register" element={<RegisterPage />} />

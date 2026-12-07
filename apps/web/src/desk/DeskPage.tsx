@@ -1,16 +1,15 @@
 import type { VisitSummary } from '@visitor/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { useModules } from '../auth/RequireModule';
 import { useLive } from './LiveSiteContext';
+import { GateSelect, useGateChoice } from './useGateChoice';
 import { DASHBOARD_KEY } from './useLiveSite';
 import { VisitRow } from './VisitRow';
 import { EmptyState, PageHeader } from '../ui/Page';
-
-const GATE_KEY = 'visitor.gate';
 
 export type DeskSection = 'pending' | 'expected' | 'inside';
 
@@ -48,22 +47,6 @@ function DeskStats({ section, counts }: { section: DeskSection; counts?: Record<
       ))}
     </nav>
   );
-}
-
-function storedGate(): string {
-  try {
-    return localStorage.getItem(GATE_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function rememberGate(id: string): void {
-  try {
-    localStorage.setItem(GATE_KEY, id);
-  } catch {
-    // Without storage the guard simply picks the gate each time.
-  }
 }
 
 /** One id per action, so a network retry never creates a second entry. */
@@ -197,22 +180,15 @@ function matches(visit: VisitSummary, search: string) {
 }
 
 export function DeskPage({ section }: { section: DeskSection }) {
-  const api = useApi();
   const { user } = useAuth();
   const { modules } = useModules();
   const { query, connected } = useLive();
-  const gates = useQuery({ queryKey: ['gates'], queryFn: () => api.gates.list() });
-  const [gateId, setGateId] = useState(storedGate);
+  const { gates, gateId, setGateId } = useGateChoice();
   const [search, setSearch] = useState('');
 
   // Whoever runs the gate checks visitors in and out and decides on requests.
   const canGate = !!user && modules.includes('desk');
   const canDecide = !!user && modules.includes('approvals');
-
-  useEffect(() => {
-    const list = gates.data;
-    if (list?.length && !list.some((g) => g.id === gateId)) setGateId(list[0].id);
-  }, [gates.data, gateId]);
 
   const data = query.data;
   const filter = (rows: VisitSummary[] = []) => rows.filter((v) => matches(v, search));
@@ -293,26 +269,14 @@ export function DeskPage({ section }: { section: DeskSection }) {
         title={TITLES[section]}
         subtitle={SUBTITLES[section]}
         actions={
-          !!gates.data &&
-          gates.data.length > 1 &&
           canGate && (
             <div className="row">
-              <label htmlFor="desk-gate">Your gate</label>
-              <select
-                id="desk-gate"
-                style={{ width: 'auto' }}
-                value={gateId}
-                onChange={(e) => {
-                  setGateId(e.target.value);
-                  rememberGate(e.target.value);
-                }}
-              >
-                {gates.data.map((gate) => (
-                  <option key={gate.id} value={gate.id}>
-                    {gate.name}
-                  </option>
-                ))}
-              </select>
+              {section === 'inside' && (
+                <Link to="/desk/scan" className="button-link">
+                  Scan pass
+                </Link>
+              )}
+              <GateSelect gates={gates} gateId={gateId} onChange={setGateId} />
             </div>
           )
         }

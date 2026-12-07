@@ -151,18 +151,17 @@ describe('QR self check-in page', () => {
     expect(s.calls.filter((c) => c.key === `POST ${BASE}/photo`)).toHaveLength(1);
   });
 
-  it('a visitor already inside can check out', async () => {
+  it('a visitor already inside is sent to the guard with their pass; there is no self check-out', async () => {
     const s = server({
       [`POST ${BASE}/verify`]: () => json(200, session({ activeVisit: { status: 'CHECKED_IN', token: 'tok-9' } })),
-      [`POST ${BASE}/check-out`]: () => json(200, { status: 'CHECKED_OUT' }),
     });
     renderApp('/p/acme/head-office', s);
-    const user = userEvent.setup();
-    await fillAndVerify(user);
+    await fillAndVerify(userEvent.setup());
     expect(await screen.findByRole('heading', { name: 'You are checked in' })).toBeInTheDocument();
+    expect(screen.getByText('Leaving? Show your pass to the guard at the gate.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Show my pass' })).toHaveAttribute('href', '/v/tok-9');
-    await user.click(screen.getByRole('button', { name: 'Check out' }));
-    expect(await screen.findByRole('heading', { name: 'You are checked out' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check out' })).toBeNull();
+    expect(s.calls.some((c) => c.key === `POST ${BASE}/check-out`)).toBe(false);
   });
 
   it('an open visit goes straight to its status page', async () => {

@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { compressPhoto, PhotoError } from './compressPhoto';
 
-type Step = 'form' | 'otp' | 'checked-in' | 'done';
+type Step = 'form' | 'otp' | 'checked-in';
 
 /** Browser location for premises with a geofence. Rejects with a visitor-friendly message. */
 function currentPosition(): Promise<GeoPosition> {
@@ -243,14 +243,6 @@ export function SelfCheckInPage() {
     });
   }
 
-  function checkOut() {
-    if (!session) return;
-    void run(async () => {
-      await desk.checkOut(session.sessionToken);
-      setStep('done');
-    });
-  }
-
   const alert = error && (
     <p role="alert" className="error">
       {error}
@@ -286,22 +278,14 @@ export function SelfCheckInPage() {
     );
   }
 
-  if (step === 'done') {
-    return (
-      <Shell title="You are checked out" subtitle={subtitle}>
-        <p className="muted">Thank you for visiting.</p>
-      </Shell>
-    );
-  }
-
+  // Only the guard checks visitors out, by scanning their pass at the gate.
   if (step === 'checked-in' && session?.activeVisit) {
     return (
       <Shell title="You are checked in" subtitle={subtitle}>
-        <p className="muted">Leaving now? Check out here, or open your pass to show it at the gate.</p>
-        <button type="button" className="primary" disabled={busy} onClick={checkOut}>
-          Check out
-        </button>
-        <Link to={`/v/${session.activeVisit.token}`}>Show my pass</Link>
+        <p className="muted">Leaving? Show your pass to the guard at the gate.</p>
+        <Link to={`/v/${session.activeVisit.token}`} className="button-link">
+          Show my pass
+        </Link>
         {alert}
       </Shell>
     );

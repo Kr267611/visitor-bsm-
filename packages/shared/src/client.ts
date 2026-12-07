@@ -566,8 +566,6 @@ export function createApiClient(options: ApiClientOptions) {
             ...withSession(session),
             body,
           }),
-        checkOut: (session: string) =>
-          request<{ status: VisitStatus }>('POST', `${base}/check-out`, withSession(session)),
       };
     },
     publicInvites: {

@@ -48,7 +48,7 @@ export function PremisesPosterPage() {
           <li>Show your pass to the guard</li>
         </ol>
         <p className="mono poster-url">{url}</p>
-        <p className="muted small">Leaving? Scan again to check out.</p>
+        <p className="muted small">Leaving? Show your pass to the guard at the gate.</p>
       </article>
     </main>
   );
