@@ -44,6 +44,13 @@ describe('createApiClient', () => {
     expect(authHeader(t.calls[0].init)).toBeUndefined();
   });
 
+  it('health check works without sign-in', async () => {
+    const t = setup(() => json(200, { status: 'ok', db: 'up', redis: 'up' }));
+    await t.api.health();
+    expect(t.calls[0].url).toBe('http://api.test/health');
+    expect(authHeader(t.calls[0].init)).toBeUndefined();
+  });
+
   it('401 refreshes once and retries', async () => {
     const t = setup((url, init) => {
       if (url.endsWith('/auth/refresh')) return json(200, { accessToken: 'new-access', refreshToken: 'new-refresh' });

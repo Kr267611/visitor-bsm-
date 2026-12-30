@@ -82,7 +82,7 @@ describe('login', () => {
     await user.type(screen.getByLabelText('Mobile number'), '123');
     await user.click(screen.getByRole('button', { name: 'Send OTP' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid 10-digit mobile number');
-    expect(server.calls).toHaveLength(0);
+    expect(server.calls.filter((c) => c.key.startsWith('POST'))).toHaveLength(0);
   });
 
   it('server down shows connection message', async () => {
@@ -157,7 +157,7 @@ describe('login', () => {
       renderApp('/login', server);
       await passwordLogin(userEvent.setup());
       expect(await screen.findByRole('heading', { level: 1, name: 'My visitors' })).toBeInTheDocument();
-      expect(server.calls[0].body).toEqual({ identifier: 'asha@acme.test', password: 'Secret@123', deviceName: 'Web browser' });
+      expect(server.calls.find((c) => c.key === 'POST /auth/login')?.body).toEqual({ identifier: 'asha@acme.test', password: 'Secret@123', deviceName: 'Web browser' });
     });
 
     it('wrong password shows message and clears the password', async () => {

@@ -1,11 +1,14 @@
 import { BusinessChoice, businessChoice, normalizeIndianPhone, Session } from '@visitor/shared';
-import { FormEvent, ReactNode, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from './AuthProvider';
 import { PasswordInput } from '../ui/PasswordInput';
+import { waitForServer } from './waitForServer';
 
 const DEVICE = 'Web browser';
+/** A server that is already up answers well within this time. */
+const STARTING_NOTICE_MS = 3_000;
 
 /** Only paths inside this app, never an external link. */
 function safeNext(next: string | null): string | null {
@@ -49,16 +52,37 @@ export function LoginPage() {
   const [choice, setChoice] = useState<BusinessChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
+
+  // Wake a sleeping server while the person is still typing.
+  useEffect(() => {
+    if (!user) void api.health().catch(() => undefined);
+  }, [api, user]);
 
   // '/' picks the first page this person's modules allow.
   if (user) return <Navigate to={safeNext(params.get('next')) ?? '/'} replace />;
+
+  /**
+   * Sends a request once the server is up. The request itself is never repeated: a second try could count as
+   * another wrong password or send another OTP.
+   */
+  async function whenServerIsUp<T>(work: () => Promise<T>): Promise<T> {
+    const notice = setTimeout(() => setStarting(true), STARTING_NOTICE_MS);
+    try {
+      await waitForServer(api.health);
+    } finally {
+      clearTimeout(notice);
+      setStarting(false);
+    }
+    return work();
+  }
 
   /** Any sign-in path: a session signs the user in; several businesses show the picker. */
   async function attempt(work: () => Promise<Session>, onFail?: () => void) {
     setError(null);
     setBusy(true);
     try {
-      signedIn(await work());
+      signedIn(await whenServerIsUp(work));
     } catch (e) {
       const options = businessChoice(e);
       if (options) setChoice(options);
@@ -94,7 +118,7 @@ export function LoginPage() {
     }
     setBusy(true);
     try {
-      await api.auth.requestOtp(normalized);
+      await whenServerIsUp(() => api.auth.requestOtp(normalized));
       setSentTo(phone);
     } catch (e) {
       setError(errorMessage(e));
@@ -121,10 +145,16 @@ export function LoginPage() {
     );
   }
 
-  const alert = error && (
-    <p role="alert" className="error">
-      {error}
+  const message = starting ? (
+    <p role="status" className="notice">
+      The server is starting. This can take about a minute. Please keep this page open.
     </p>
+  ) : (
+    error && (
+      <p role="alert" className="error">
+        {error}
+      </p>
+    )
   );
 
   if (choice) {
@@ -142,7 +172,7 @@ export function LoginPage() {
         <button type="button" className="link" onClick={() => setChoice(null)}>
           Back
         </button>
-        {alert}
+        {message}
       </AuthFrame>
     );
   }
@@ -230,7 +260,7 @@ export function LoginPage() {
           </button>
         </form>
       )}
-      {alert}
+      {message}
     </AuthFrame>
   );
 }

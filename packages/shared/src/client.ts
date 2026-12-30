@@ -497,6 +497,8 @@ export function createApiClient(options: ApiClientOptions) {
   }
 
   return {
+    /** Is the server up? Also wakes it when it sleeps. */
+    health: () => request<{ status: string }>('GET', '/health', { anonymous: true }),
     auth: {
       requestOtp: (phone: string) =>
         request<void>('POST', '/auth/otp/request', { body: { phone }, anonymous: true }),
