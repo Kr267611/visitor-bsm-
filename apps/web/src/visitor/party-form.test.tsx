@@ -18,11 +18,16 @@ const info = (over: object = {}) => ({
   ...over,
 });
 
+const PARTIES: Record<string, object[]> = {
+  ram: [{ id: 'p1', name: 'RAM TEXTILES', marka: 'RAM TEX' }],
+  gt: [{ id: 'p2', name: 'Gita Textiles', marka: 'GT' }],
+};
+
 function server(over: Handlers = {}) {
   return fakeServer({
     [`GET ${BASE}`]: () => json(200, info()),
     [`GET ${BASE}/parties`]: ({ url }) =>
-      json(200, url.searchParams.get('q') === 'ram' ? [{ id: 'p1', name: 'RAM TEXTILES', marka: 'RAM TEX' }] : []),
+      json(200, PARTIES[url.searchParams.get('q') ?? ''] ?? []),
     [`POST ${BASE}/start`]: () => json(200, { sessionToken: 'sess-u' }),
     [`POST ${BASE}/party-check-in`]: () => json(201, { status: 'CHECKED_IN', token: 'tok-9', existing: false }),
     'GET /public/invites/tok-9': () =>
@@ -41,6 +46,8 @@ function server(over: Handlers = {}) {
 
 type User = ReturnType<typeof userEvent.setup>;
 const sent = (s: ReturnType<typeof server>) => s.calls.filter((c) => c.key === `POST ${BASE}/party-check-in`);
+
+const searches = (s: ReturnType<typeof server>) => s.calls.filter((c) => c.key === `GET ${BASE}/parties`).map((c) => new URL(c.url).searchParams.get('q'));
 
 async function pickParty(user: User) {
   await user.type(await screen.findByLabelText('Party name or marka'), 'ram');
@@ -84,6 +91,28 @@ describe('short QR form for regular parties', () => {
     expect(await screen.findByText(/No party found/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Mobile number'), '9876543210');
     expect(screen.getByRole('button', { name: 'Go in' })).toBeDisabled();
+  });
+
+  it('a two letter marka shows its party, and a short text that matches nothing is not called missing yet', async () => {
+    const s = server();
+    renderApp('/p/acme/head-office', s);
+    const user = userEvent.setup();
+    const field = await screen.findByLabelText('Party name or marka');
+    await user.type(field, 'gt');
+    expect(await screen.findByRole('button', { name: 'Gita Textiles · GT' })).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'xy');
+    await waitFor(() => expect(searches(s)).toContain('xy'));
+    expect(screen.queryByText(/No party found/)).not.toBeInTheDocument();
+  });
+
+  it('typing fast sends one search, not one per letter', async () => {
+    const s = server();
+    renderApp('/p/acme/head-office', s);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Party name or marka'), 'ram');
+    await screen.findByRole('button', { name: 'RAM TEXTILES · RAM TEX' });
+    expect(searches(s)).toEqual(['ram']);
   });
 
   it('a search that fails is not shown as "No party found"', async () => {

@@ -353,10 +353,9 @@ describe('QR self check-in without OTP', () => {
       await fillForm(user);
       expect(screen.getByText(/^Regular party\? Type your party name or marka/)).toBeInTheDocument();
       const field = screen.getByLabelText('Party or marka');
-      await user.type(field, 'ra');
-      expect(partySearches(s)).toHaveLength(0);
-      await user.type(field, 'm');
+      await user.type(field, 'ram');
       await user.click(await screen.findByRole('button', { name: 'RAM TEXTILES · RAM TEX' }));
+      expect(partySearches(s)).toHaveLength(1);
       expect(screen.getByText('Party: RAM TEXTILES (RAM TEX)')).toBeInTheDocument();
       expect(screen.queryByLabelText('Company or firm')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Send request' }));

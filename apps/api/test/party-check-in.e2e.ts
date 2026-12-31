@@ -149,4 +149,26 @@ describe('short check-in for regular parties', () => {
     // Signs that mean "anything" in a database search are plain text here.
     expect((await http().get(`${base}/parties?q=${encodeURIComponent('%%%')}`).expect(200)).body).toEqual([]);
   });
+
+  it('a marka that many parties share shows them all when typed in full, up to twenty', async () => {
+    const { base, business } = await setup();
+    for (let i = 10; i < 25; i++) await party(business.id, `Shared ${i}`, 'SNF');
+    for (let i = 10; i < 35; i++) await party(business.id, `Crowd ${i}`, 'CROWD');
+    const count = async (q: string) => (await http().get(`${base}/parties?q=${q}`).expect(200)).body.length;
+    expect(await count('snf')).toBe(15);
+    expect(await count('crowd')).toBe(20);
+    expect(await count('shared')).toBe(8);
+  });
+
+  it('a one or two letter marka is found only when typed in full, so short text never lists parties', async () => {
+    const { base, business } = await setup();
+    await party(business.id, 'Gita Textiles', 'GT');
+    await party(business.id, 'GTX Fabrics', null);
+    await party(business.id, 'PK', null);
+    const names = async (q: string) => (await http().get(`${base}/parties?q=${encodeURIComponent(q)}`).expect(200)).body.map((p: { name: string }) => p.name);
+    expect(await names('gt')).toEqual(['Gita Textiles']);
+    expect(await names(' PK ')).toEqual(['PK']);
+    expect(await names('g')).toEqual([]);
+    expect(await names('')).toEqual([]);
+  });
 });

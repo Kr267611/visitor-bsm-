@@ -270,31 +270,45 @@ export class SelfCheckInService {
       );
   }
 
-  /** Search needs this many letters, and returns at most PARTY_RESULTS: the public form never hands out the whole list. */
+  /**
+   * Shorter text finds only a name or marka typed in full (some markas have one or two letters). A search returns at
+   * most PARTY_RESULTS, or PARTY_EXACT_RESULTS when parties share the marka typed in full: the public form never hands
+   * out the whole list.
+   */
   static readonly PARTY_MIN_LETTERS = 3;
   static readonly PARTY_RESULTS = 8;
+  static readonly PARTY_EXACT_RESULTS = 20;
 
   /** Exact matches first, then names or markas starting with the text: a short marka must not drown in longer names. */
   async parties(businessSlug: string, premisesSlug: string, q: string) {
-    if (q.length < SelfCheckInService.PARTY_MIN_LETTERS) return [];
+    if (!q) return [];
     const p = await this.load(businessSlug, premisesSlug);
     const text = q.toLowerCase();
+    const partly = q.length >= SelfCheckInService.PARTY_MIN_LETTERS;
     return this.prisma.$queryRaw<{ id: string; name: string; marka: string | null }[]>`
-      SELECT id, name, marka
-      FROM (
+      WITH party AS (
         SELECT id, name, marka, name_key, lower(trim(name)) AS n, lower(trim(coalesce(marka, ''))) AS m
         FROM parties
         WHERE business_id = ${p.businessId}::uuid
-      ) party
-      WHERE position(${text} IN n) > 0 OR position(${text} IN m) > 0
-      ORDER BY
-        CASE
-          WHEN n = ${text} OR m = ${text} THEN 0
-          WHEN starts_with(n, ${text}) OR starts_with(m, ${text}) THEN 1
-          ELSE 2
-        END,
-        name_key
-      LIMIT ${SelfCheckInService.PARTY_RESULTS}`;
+      ), found AS (
+        SELECT id, name, marka, name_key,
+          CASE
+            WHEN n = ${text} OR m = ${text} THEN 0
+            WHEN starts_with(n, ${text}) OR starts_with(m, ${text}) THEN 1
+            ELSE 2
+          END AS rank
+        FROM party
+        WHERE n = ${text} OR m = ${text}
+          OR (${partly}::boolean AND (position(${text} IN n) > 0 OR position(${text} IN m) > 0))
+      ), placed AS (
+        SELECT id, name, marka, rank, row_number() OVER (ORDER BY rank, name_key) AS place
+        FROM found
+      )
+      SELECT id, name, marka
+      FROM placed
+      WHERE place <= ${SelfCheckInService.PARTY_RESULTS}
+        OR (rank = 0 AND place <= ${SelfCheckInService.PARTY_EXACT_RESULTS})
+      ORDER BY place`;
   }
 
   photoPrefix(s: Session) {

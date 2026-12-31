@@ -1,8 +1,11 @@
 import type { Party } from '@visitor/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-/** The party search needs this many letters (the server says the same). */
+/** With fewer letters the server finds only a name or marka typed in full, so finding nothing is not a problem yet. */
 const PARTY_MIN_LETTERS = 3;
+
+/** Search once the typing pauses: the server allows only so many requests a minute from one internet connection. */
+const SEARCH_PAUSE_MS = 300;
 
 /** "RAM TEXTILES (RAM TEX)", or just the name when the marka adds nothing. */
 function partyLabel(p: Party): string {
@@ -26,22 +29,33 @@ export function PartyPicker({ id, label, hint, party, onChange, search, required
   const [results, setResults] = useState<Party[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const latest = useRef('');
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(pause.current), []);
 
-  async function type(q: string) {
+  function type(q: string) {
     setQuery(q);
     const text = q.trim();
+    if (text === latest.current) return;
     latest.current = text;
+    clearTimeout(pause.current);
+    if (text) {
+      pause.current = setTimeout(() => void find(text), SEARCH_PAUSE_MS);
+    } else {
+      setResults([]);
+      setProblem(null);
+    }
+  }
+
+  async function find(text: string) {
     let found: Party[] = [];
     let message: string | null = null;
-    if (text.length >= PARTY_MIN_LETTERS) {
-      try {
-        found = await search(text);
-        if (!found.length) message = 'No party found. Check the spelling, or use Other visitor.';
-      } catch {
-        message = 'The search did not work. Check your internet connection and type again.';
-      }
+    try {
+      found = await search(text);
+      if (!found.length && text.length >= PARTY_MIN_LETTERS) message = 'No party found. Check the spelling, or use Other visitor.';
+    } catch {
+      message = 'The search did not work. Check your internet connection and type again.';
     }
-    // Typing fast sends several searches: only the latest one counts.
+    // A slow answer to an earlier text must not replace the latest one.
     if (latest.current !== text) return;
     setResults(found);
     setProblem(message);
@@ -59,7 +73,7 @@ export function PartyPicker({ id, label, hint, party, onChange, search, required
             aria-label="Change party"
             onClick={() => {
               onChange(null);
-              void type('');
+              type('');
             }}
           >
             Change
@@ -76,7 +90,7 @@ export function PartyPicker({ id, label, hint, party, onChange, search, required
         id={id}
         type="search"
         value={query}
-        onChange={(e) => void type(e.target.value)}
+        onChange={(e) => type(e.target.value)}
         placeholder="Type party name or marka"
         autoComplete="off"
       />
