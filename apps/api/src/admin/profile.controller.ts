@@ -69,12 +69,13 @@ export class ProfileController {
   }
 
   @Get('gates')
-  gates(@CurrentUser() user: AuthUser) {
-    return this.db.gate.findMany({
-      where: { premisesId: user.premisesId ?? '', isActive: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, premisesId: true },
+  async gates(@CurrentUser() user: AuthUser) {
+    const rows = await this.db.gate.findMany({
+      where: { premisesId: { in: user.listPremisesIds }, isActive: true },
+      orderBy: [{ premises: { isDefault: 'desc' } }, { premises: { name: 'asc' } }, { name: 'asc' }],
+      select: { id: true, name: true, premisesId: true, premises: { select: { name: true } } },
     });
+    return rows.map(({ premises, ...gate }) => ({ ...gate, premisesName: premises.name }));
   }
 
   @Roles('guard', 'reception', 'employee', 'security', 'admin')

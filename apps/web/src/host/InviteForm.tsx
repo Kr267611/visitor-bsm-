@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
+import { useAuth } from '../auth/AuthProvider';
+import { useProfile } from '../ui/Layout';
 import { PageHeader } from '../ui/Page';
 
 const todayIst = () =>
@@ -20,6 +22,11 @@ export function InviteForm() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [purpose, setPurpose] = useState('');
+  const { premisesId: chosen } = useAuth();
+  const profile = useProfile().data;
+  const premises = Array.isArray(profile?.premises) ? profile.premises : [];
+  const [picked, setPicked] = useState('');
+  const comingTo = picked || chosen || profile?.activePremisesId || '';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -46,6 +53,7 @@ export function InviteForm() {
         validFrom: toIso(date, start),
         validTo: toIso(date, end),
         purpose: purpose.trim(),
+        ...(premises.length > 1 && comingTo && { premisesId: comingTo }),
       });
       await queryClient.invalidateQueries({ queryKey: ['visits'] });
       navigate('/my');
@@ -85,6 +93,18 @@ export function InviteForm() {
             <label htmlFor="invite-end">Until</label>
             <input id="invite-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} required />
           </div>
+          {premises.length > 1 && (
+            <div>
+              <label htmlFor="invite-premises">Coming to</label>
+              <select id="invite-premises" value={comingTo} onChange={(e) => setPicked(e.target.value)}>
+                {premises.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label htmlFor="invite-purpose">Purpose</label>
             <input id="invite-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} required />

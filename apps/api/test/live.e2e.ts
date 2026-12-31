@@ -179,7 +179,7 @@ describe('live', () => {
       validTo: new Date('2026-11-05T20:00:00Z'),
     });
     const now = new Date('2026-11-05T02:00:00Z');
-    const data = await inTenant(ctx, ctx.app.get(DashboardService)).live(site.id, now);
+    const data = await inTenant(ctx, ctx.app.get(DashboardService)).live([site.id], now);
     expect(data.expected.map((v) => v.id)).toEqual([early.id]);
     void desk;
   });
@@ -188,7 +188,7 @@ describe('live', () => {
     const { site } = await seedSite(ctx.prisma);
     const v = await seedVisit(ctx.prisma, { premisesId: site.id, status: 'APPROVED' });
     await ctx.prisma.visit.update({ where: { id: v.id }, data: { receptionCallRequestedAt: new Date() } });
-    const data = await inTenant(ctx, ctx.app.get(DashboardService)).live(site.id);
+    const data = await inTenant(ctx, ctx.app.get(DashboardService)).live([site.id]);
     expect(data.needsCall).toHaveLength(0);
   });
 

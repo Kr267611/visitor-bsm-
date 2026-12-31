@@ -1,4 +1,4 @@
-import { ApiError, businessChoice, createApiClient, NetworkError, Tokens } from './client';
+import { ApiError, businessChoice, createApiClient, gateLabel, NetworkError, Tokens } from './client';
 
 function json(status: number, body?: unknown) {
   return new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -250,5 +250,15 @@ describe('login v2 and premises', () => {
       'GET /admin/audit?entity=user',
       'PUT /me/password',
     ]);
+  });
+});
+
+describe('gateLabel', () => {
+  const gate = (id: string, premisesId: string, premisesName: string) => ({ id, name: 'Main Gate', premisesId, premisesName });
+  const head = gate('g1', 'p1', 'Head Office');
+
+  it('names the premises only when the list has gates of several', () => {
+    expect(gateLabel(head, [head, gate('g2', 'p1', 'Head Office')])).toBe('Main Gate');
+    expect(gateLabel(head, [head, gate('g2', 'p2', 'BSM 2')])).toBe('Head Office – Main Gate');
   });
 });

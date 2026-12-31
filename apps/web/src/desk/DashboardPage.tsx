@@ -4,6 +4,7 @@ import { ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useModules } from '../auth/RequireModule';
+import { useSeveralPremises } from '../ui/Layout';
 import { EmptyState, PageHeader } from '../ui/Page';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -137,6 +138,7 @@ function MonthChart({ counts, year, currentMonth }: { counts: number[]; year: nu
 export function DashboardPage() {
   const api = useApi();
   const { modules } = useModules();
+  const several = useSeveralPremises();
   // Only people who can open the gate pages get links to them.
   const gateHome = modules.includes('desk') ? '/desk/inside' : undefined;
   const [period, setPeriod] = useState<StatsPeriod>('month');
@@ -170,7 +172,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Visitors at this premises: today, this month and all time." />
+      <PageHeader title="Dashboard" subtitle="Visitors today, this month and all time." />
 
       <div className="stat-grid">
         <StatCard title="Visits" todayLabel="came in today" count={s.visits} icon="visits" tone="blue" />
@@ -245,6 +247,7 @@ export function DashboardPage() {
                   <td className="stack-title">
                     <strong>{v.visitorName}</strong>
                     {v.company && <span className="cell-sub">{v.company}</span>}
+                    {several && v.premisesName && <span className="cell-sub">{v.premisesName}</span>}
                   </td>
                   <td data-label="Host">{v.hostName}</td>
                   <td className="cell-wrap" data-label="Purpose">{v.purposeNote ? `${v.purpose} — ${v.purposeNote}` : v.purpose}</td>

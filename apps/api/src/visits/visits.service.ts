@@ -30,6 +30,8 @@ export interface InviteInput {
   validFrom: Date;
   validTo: Date;
   purpose: string;
+  /** Where the visitor comes; without it the inviter's selected or main premises. */
+  premisesId?: string;
 }
 
 @Injectable()
@@ -45,7 +47,11 @@ export class VisitsService {
     if (!user.businessId || !user.premisesId) {
       throw new ApiException(422, 'VALIDATION_FAILED', 'Your account has no premises assigned.');
     }
-    const { businessId, premisesId } = user;
+    const { businessId } = user;
+    const premisesId = input.premisesId ?? user.premisesId;
+    if (!user.premisesIds.includes(premisesId)) {
+      throw new ApiException(403, 'PREMISES_FORBIDDEN', 'You do not have access to this premises.');
+    }
     const phone = requirePhone(input.visitorPhone);
     if (input.validTo <= input.validFrom) {
       throw new ApiException(422, 'VALIDATION_FAILED', 'The end time must be after the start time.');
@@ -99,7 +105,7 @@ export class VisitsService {
     const where: Prisma.VisitWhereInput = {};
     if (q.scope === 'site') {
       if (!hasAny(user.modules, SITE_STAFF)) throw forbidden();
-      where.premisesId = user.premisesId ?? '';
+      where.premisesId = { in: user.listPremisesIds };
     } else {
       where.OR = [{ hostId: user.id }, { host: { delegateId: user.id } }];
     }
@@ -216,6 +222,7 @@ export class VisitsService {
       company: person.company,
       photoUrl: person.photoKey ? this.storage.photoUrl(person.photoKey) : null,
       hostName: v.host?.name ?? RECEPTION_DESK,
+      premisesName: v.premises.name,
       validFrom: v.validFrom.toISOString(),
       validTo: v.validTo.toISOString(),
       checkedInAt: v.checkedInAt?.toISOString() ?? null,

@@ -21,7 +21,8 @@ export class DashboardService {
     private readonly visits: VisitsService,
   ) {}
 
-  async live(premisesId: string, now: Date = new Date()): Promise<LiveDashboard> {
+  async live(premisesIds: string[], now: Date = new Date()): Promise<LiveDashboard> {
+    const premisesId = { in: premisesIds };
     const { start, end } = istDayRange(undefined, now);
     const rows = await this.prisma.visit.findMany({
       where: {
@@ -47,8 +48,9 @@ export class DashboardService {
     return data;
   }
 
-  /** Counts and charts for one premises. Days, months and years are India time. */
-  async stats(premisesId: string, period: StatsPeriod = 'month', now: Date = new Date()): Promise<DashboardStats> {
+  /** Counts and charts for these premises together. Days, months and years are India time. */
+  async stats(premisesIds: string[], period: StatsPeriod = 'month', now: Date = new Date()): Promise<DashboardStats> {
+    const premisesId = { in: premisesIds };
     const today = istDayRange(undefined, now);
     const year = istYear(now);
     const month = istMonth(now);

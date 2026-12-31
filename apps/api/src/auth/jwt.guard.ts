@@ -51,12 +51,14 @@ export class SessionResolver {
       });
     }
     const active = premises.find((p) => p.isDefault) ?? premises[0];
+    const premisesIds = premises.map((p) => p.id);
     return {
       id: user.id,
       role: user.role,
       businessId: user.businessId,
       premisesId: active?.id ?? null,
-      premisesIds: premises.map((p) => p.id),
+      premisesIds,
+      listPremisesIds: premisesIds,
       deviceId: device.id,
       features: user.business?.plan.features ?? [],
       modules: effectiveModules(user.role, user.modules),
@@ -83,13 +85,14 @@ export class JwtGuard implements CanActivate {
     const header: string | undefined = req.headers.authorization;
     const user = header?.startsWith('Bearer ') ? await this.sessions.resolve(header.slice(7)) : null;
     if (!user) throw new ApiException(401, 'UNAUTHORIZED', 'Please sign in again.');
-    // Apps send X-Premises-Id to switch premises; only the user's own premises are allowed.
+    // Apps send X-Premises-Id to work with one premises only; it must be one of the user's own.
     const wanted = req.headers['x-premises-id'];
     if (typeof wanted === 'string' && wanted) {
       if (!user.premisesIds.includes(wanted)) {
         throw new ApiException(403, 'PREMISES_FORBIDDEN', 'You do not have access to this premises.');
       }
       user.premisesId = wanted;
+      user.listPremisesIds = [wanted];
     }
     req.user = user;
     // Scoped database queries in this request now stay inside this business.

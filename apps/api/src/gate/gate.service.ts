@@ -43,7 +43,8 @@ export class GateService {
 
     const pass = this.passes.verify(input.qr);
     if (!pass) throw new ApiException(422, 'INVALID_PASS', 'This QR code is not valid.');
-    if (pass.s !== gate.premisesId) throw new ApiException(422, 'WRONG_SITE', 'This pass is for a different premises.');
+    // The gates of one company share their visitors: a pass works at any gate for a guard who belongs to both premises.
+    if (!user.premisesIds.includes(pass.s)) throw new ApiException(422, 'WRONG_SITE', 'This pass is for a different premises.');
 
     const visit = await this.loadVisit(pass.v);
     const action = { gate, user, clientEventId: input.clientEventId, itemsOut: input.itemsOut };

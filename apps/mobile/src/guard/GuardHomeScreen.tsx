@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';
+import { gateLabel } from '@visitor/shared';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { Button, ErrorText, Muted, Screen, themed, Title } from '../ui/kit';
@@ -93,7 +94,7 @@ export function GuardHomeScreen() {
         {gates.map((g) => (
           <Button
             key={g.id}
-            title={g.name}
+            title={gateLabel(g, gates)}
             kind="plain"
             onPress={() => {
               setGate(g.id);
@@ -107,7 +108,7 @@ export function GuardHomeScreen() {
 
   return (
     <Screen>
-      <Muted>{gate.name}</Muted>
+      <Muted>{gateLabel(gate, gates)}</Muted>
       <View style={styles.modes}>
         <View style={styles.mode}>
           <Button title="Entry" kind={mode === 'IN' ? 'primary' : 'plain'} onPress={() => setMode('IN')} />

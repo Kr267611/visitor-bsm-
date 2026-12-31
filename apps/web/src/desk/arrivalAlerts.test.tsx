@@ -10,6 +10,7 @@ const visit = (id: string, over: object = {}) => ({
   company: 'ABC Traders',
   photoUrl: null,
   hostName: 'Anita Singh',
+  premisesName: 'Head Office',
   validFrom: '2026-11-28T04:30:00.000Z',
   validTo: '2026-11-28T08:30:00.000Z',
   checkedInAt: '2026-11-28T04:30:00.000Z',

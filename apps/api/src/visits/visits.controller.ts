@@ -12,6 +12,7 @@ const inviteSchema = z.object({
   validFrom: z.coerce.date(),
   validTo: z.coerce.date(),
   purpose: z.string().trim().min(1).max(200),
+  premisesId: z.string().uuid().optional(),
 });
 
 const listSchema = z.object({

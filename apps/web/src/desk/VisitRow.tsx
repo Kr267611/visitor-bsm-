@@ -1,10 +1,12 @@
 import type { VisitSummary } from '@visitor/shared';
 import { ReactNode } from 'react';
+import { useSeveralPremises } from '../ui/Layout';
 import { StatusBadge } from '../ui/StatusBadge';
 
 const TIME = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
 export function VisitRow({ visit, children, note }: { visit: VisitSummary; children?: ReactNode; note?: ReactNode }) {
+  const several = useSeveralPremises();
   return (
     <div className="visit-row">
       {visit.photoUrl ? (
@@ -28,6 +30,7 @@ export function VisitRow({ visit, children, note }: { visit: VisitSummary; child
         </span>
         {note}
       </div>
+      {several && visit.premisesName && <span className="badge badge-brand">{visit.premisesName}</span>}
       <StatusBadge status={visit.status} />
       {children && <div className="visit-actions">{children}</div>}
     </div>

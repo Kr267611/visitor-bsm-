@@ -91,6 +91,8 @@ export interface InviteRequest {
   validFrom: string;
   validTo: string;
   purpose: string;
+  /** Where the visitor comes, when the company has several premises. */
+  premisesId?: string;
 }
 
 export interface RegisterRequest {
@@ -106,7 +108,15 @@ export interface Gate {
   id: string;
   name: string;
   premisesId: string;
+  /** On the list a guard picks from. */
+  premisesName?: string;
   isActive?: boolean;
+}
+
+/** A gate's name; with its premises when the list has gates of several ("BSM 2 – Main Gate"). */
+export function gateLabel(gate: Gate, gates: Gate[]): string {
+  const several = gates.some((g) => g.premisesId !== gate.premisesId);
+  return several && gate.premisesName ? `${gate.premisesName} – ${gate.name}` : gate.name;
 }
 
 export type PremisesCategory = 'business' | 'events' | 'exhibition';
@@ -363,7 +373,7 @@ export interface ApiClientOptions {
   baseUrl: string;
   tokens: { get(): Promise<Tokens | null>; set(tokens: Tokens | null): Promise<void> };
   onSessionExpired(): void;
-  /** Selected premises: sent as the `X-Premises-Id` header on signed-in requests. Without it the server uses the default. */
+  /** Selected premises: sent as the `X-Premises-Id` header on signed-in requests. Without it lists cover all of the user's premises. */
   getPremisesId?: () => string | null | Promise<string | null>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;

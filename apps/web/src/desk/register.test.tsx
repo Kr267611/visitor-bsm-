@@ -68,6 +68,19 @@ describe('gate register', () => {
     await waitFor(() => expect(s.calls.some((c) => c.key === 'GET /gate-passes' && c.url.searchParams.get('from') === '2026-11-01')).toBe(true));
   });
 
+  it('a company with two gates: each row says which one', async () => {
+    renderApp(
+      '/desk/register',
+      server({
+        'GET /me': () => json(200, { delegateId: null, features: ['dashboard'], premises: [{ id: 'p1', name: 'Head Office', isDefault: true }, { id: 'p2', name: 'BSM 2', isDefault: false }], activePremisesId: 'p1' }),
+        'GET /gate-passes': () => json(200, [pass({ visitId: 'v2', visitorName: 'Suresh Kumar', premisesName: 'BSM 2' }), pass()]),
+      }),
+    );
+    const suresh = (await screen.findByText('Suresh Kumar')).closest('tr') as HTMLElement;
+    await waitFor(() => expect(within(suresh).getByText('BSM 2')).toBeInTheDocument());
+    expect(within(screen.getByText('Rahul Verma').closest('tr') as HTMLElement).getByText('Head Office')).toBeInTheDocument();
+  });
+
   it('is in the Gate desk menu', async () => {
     renderApp('/desk/register', server());
     const menu = await screen.findByRole('navigation', { name: 'Main' });
@@ -79,6 +92,8 @@ describe('gate register', () => {
     expect(csv.startsWith('﻿Gate pass,Visit,Visitor')).toBe(true);
     expect(csv).toContain('"Yarn lot 12, ""urgent"""');
     expect(csv).toContain('1 h 25 min');
+    expect(csv.split('\r\n')[0]).toMatch(/,Premises$/);
+    expect(csv.split('\r\n')[1]).toMatch(/,Head Office$/);
     expect(csv.split('\r\n')[1]).toMatch(/^GP-2026-00007,VIS-2026-00001,Rahul Verma,ABC Traders,/);
   });
 

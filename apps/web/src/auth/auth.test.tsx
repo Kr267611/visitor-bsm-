@@ -227,7 +227,7 @@ describe('login', () => {
     });
 
     it('new login forgets the premises chosen before', async () => {
-      localStorage.setItem('visitor.premises', JSON.stringify('old-premises'));
+      localStorage.setItem('visitor.premisesFilter', JSON.stringify('old-premises'));
       const server = fakeServer({
         'POST /auth/login': () => json(200, session('employee')),
         'GET /visits': () => json(200, []),
@@ -236,7 +236,7 @@ describe('login', () => {
       renderApp('/login', server);
       await passwordLogin(userEvent.setup());
       await screen.findByRole('heading', { level: 1, name: 'My visitors' });
-      expect(localStorage.getItem('visitor.premises')).toBeNull();
+      expect(localStorage.getItem('visitor.premisesFilter')).toBeNull();
       const visits = server.calls.find((c) => c.key === 'GET /visits')!;
       expect((visits.init.headers as Record<string, string>)['X-Premises-Id']).toBeUndefined();
     });

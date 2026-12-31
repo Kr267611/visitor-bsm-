@@ -17,6 +17,8 @@ export interface VisitSummary {
   company: string | null;
   photoUrl: string | null;
   hostName: string;
+  /** The premises the visitor came to. */
+  premisesName: string;
   validFrom: string;
   validTo: string;
   checkedInAt: string | null;

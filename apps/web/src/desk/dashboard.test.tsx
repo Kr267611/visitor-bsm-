@@ -53,6 +53,18 @@ function server(over: Handlers = {}) {
 describe('dashboard', () => {
   beforeEach(() => signIn(USERS.admin));
 
+  it('a company with two gates: today’s visitors say which one', async () => {
+    renderApp(
+      '/dashboard',
+      server({
+        'GET /me': () => json(200, { delegateId: null, features: ['dashboard'], premises: [{ id: 'p1', name: 'Head Office', isDefault: true }, { id: 'p2', name: 'BSM 2', isDefault: false }], activePremisesId: 'p1' }),
+        'GET /dashboard/stats': () => json(200, { ...stats(), todayVisits: [visit({ premisesName: 'BSM 2' })] }),
+      }),
+    );
+    const today = await screen.findByRole('region', { name: "Today's visitors" });
+    expect(await within(today).findByText('BSM 2')).toBeInTheDocument();
+  });
+
   it('shows the cards, both charts and today’s visitors', async () => {
     renderApp('/dashboard', server());
     const visits = await screen.findByRole('region', { name: 'Visits' });

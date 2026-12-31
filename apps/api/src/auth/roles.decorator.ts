@@ -15,10 +15,12 @@ export interface AuthUser {
   role: Role;
   /** null for a super admin. */
   businessId: string | null;
-  /** Currently selected premises. */
+  /** Currently selected premises, or the main one: where something new is added. */
   premisesId: string | null;
   /** Premises the user can access (admin: every premises of the business). */
   premisesIds: string[];
+  /** Premises whose visitors the lists show: all of the user's, until one is selected. */
+  listPremisesIds: string[];
   deviceId: string;
   /** Modules in the business plan (empty for a super admin). */
   features: string[];

@@ -29,7 +29,7 @@ Run on staging with real devices: a guard phone, a host phone, a visitor phone a
 ## D. Edge cases
 
 - [ ] Same QR scanned again in "Entry" mode: shows "already checked in" with the time and gate.
-- [ ] Expired pass and pass for another premises: clear messages.
+- [ ] Expired pass, and a pass for a premises the guard does not belong to: clear messages.
 - [ ] Internet drops during a scan: "Entry not confirmed", and rescanning does not create a second entry.
 - [ ] Internet fully down: the guard uses the paper register (no offline mode yet).
 - [ ] Camera permission denied: the check-in-without-QR path is offered.
@@ -40,7 +40,8 @@ Run on staging with real devices: a guard phone, a host phone, a visitor phone a
 ## E. Multi-business (foundation)
 
 - [ ] Sign in with a password and with OTP; a person in two businesses chooses one after the password/OTP.
-- [ ] The premises switcher changes every list and the live desk.
+- [ ] With several premises, every list and the live desk show all of them together and say where each visitor came in.
+- [ ] The premises switcher narrows every list to one; a guard has no switcher and always sees all of theirs.
 - [ ] A module missing from the plan shows "Access restricted" and is hidden from the menu.
 - [ ] One business never sees another business's visits, members, premises or photos.
 

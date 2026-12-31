@@ -14,8 +14,8 @@ const PASS_INCLUDE = {
   visitor: true,
   host: true,
   premises: { include: { business: true } },
-  inGate: true,
-  outGate: true,
+  inGate: { include: { premises: true } },
+  outGate: { include: { premises: true } },
 } as const;
 type PassVisit = Prisma.VisitGetPayload<{ include: typeof PASS_INCLUDE }>;
 
@@ -69,7 +69,7 @@ export class GatePassController {
     const text = q.trim().slice(0, 60);
     const rows = await this.prisma.visit.findMany({
       where: {
-        premisesId: user.premisesId,
+        premisesId: { in: user.listPremisesIds },
         checkedInAt: { gte: start, lt: end },
         ...(text && {
           OR: [
@@ -92,6 +92,9 @@ export class GatePassController {
 
   private toPass(v: PassVisit, checkedOutBy: string | null): GatePass {
     const person = visitPerson(v);
+    // Someone may come in at one premises and leave through another: then the gate says which.
+    const gateName = (gate: PassVisit['inGate']) =>
+      gate && (gate.premisesId === v.premisesId ? gate.name : `${gate.premises.name} – ${gate.name}`);
     return {
       visitId: v.id,
       gatePassNo: v.gatePassNo,
@@ -108,8 +111,8 @@ export class GatePassController {
       purposeNote: v.purposeNote,
       inAt: v.checkedInAt?.toISOString() ?? null,
       outAt: v.checkedOutAt?.toISOString() ?? null,
-      inGate: v.inGate?.name ?? null,
-      outGate: v.outGate?.name ?? null,
+      inGate: gateName(v.inGate),
+      outGate: gateName(v.outGate),
       itemsOut: v.itemsOut,
       checkedOutBy,
     };

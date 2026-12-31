@@ -21,15 +21,16 @@ export class LiveGateway implements OnGatewayConnection {
   async handleConnection(client: Socket): Promise<void> {
     const token: unknown = client.handshake.auth?.token;
     const user = typeof token === 'string' ? await this.sessions.resolve(token) : null;
-    // If the app picks another premises it must be one of the user's own (like X-Premises-Id over HTTP).
+    // All of the user's premises, or the one the app picks, which must be their own (like X-Premises-Id over HTTP).
     const wanted: unknown = client.handshake.auth?.premisesId;
-    const premisesId = typeof wanted === 'string' && wanted ? wanted : user?.premisesId;
+    const own = user?.premisesIds ?? [];
+    const premisesIds = typeof wanted === 'string' && wanted ? own.filter((id) => id === wanted) : own;
     // Only people with a gate screen hear about visits at the premises.
-    if (!user || !premisesId || !user.premisesIds.includes(premisesId) || !hasAny(user.modules, DESK_FEED_MODULES)) {
+    if (!user || !premisesIds.length || !hasAny(user.modules, DESK_FEED_MODULES)) {
       client.disconnect(true);
       return;
     }
-    await client.join(`premises:${premisesId}`);
+    await client.join(premisesIds.map((id) => `premises:${id}`));
     client.emit('ready');
   }
 

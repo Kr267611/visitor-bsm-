@@ -3,7 +3,7 @@ import { createContext, ReactNode, useContext } from 'react';
 
 const TOKENS_KEY = 'visitor.tokens';
 const USER_KEY = 'visitor.user';
-const PREMISES_KEY = 'visitor.premises';
+const PREMISES_KEY = 'visitor.premisesFilter';
 
 function read<T>(key: string): T | null {
   try {
@@ -26,7 +26,7 @@ function write(key: string, value: unknown): void {
 export const loadUser = () => read<SessionUser>(USER_KEY);
 export const saveUser = (user: SessionUser | null) => write(USER_KEY, user);
 export const saveTokens = (tokens: Tokens | null) => write(TOKENS_KEY, tokens);
-/** Premises chosen in the side menu; sent as X-Premises-Id on every request. */
+/** The one premises chosen in the side menu, sent as X-Premises-Id on every request. Null: all of them. */
 export const loadPremisesId = () => read<string>(PREMISES_KEY);
 export const savePremisesId = (id: string | null) => write(PREMISES_KEY, id);
 

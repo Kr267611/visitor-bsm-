@@ -119,6 +119,22 @@ describe('host screens', () => {
       });
     });
 
+    it('a company with two gates: the invite says where the visitor comes, the main one first', async () => {
+      const s = server({
+        'GET /me': () => json(200, { id: 'u-emp', delegateId: null, premises: [{ id: 'p1', name: 'Head Office', isDefault: true }, { id: 'p2', name: 'BSM 2', isDefault: false }], activePremisesId: 'p1' }),
+        'POST /visits': () => json(201, { id: 'v2', code: 'VIS-2026-00002', status: 'INVITED' }),
+      });
+      renderApp('/my/invite', s);
+      const user = userEvent.setup();
+      const where = await screen.findByLabelText('Coming to');
+      expect(where).toHaveDisplayValue('Head Office');
+      await user.selectOptions(where, 'BSM 2');
+      await fill(user);
+      await user.click(screen.getByRole('button', { name: 'Send invite' }));
+      await screen.findByRole('heading', { level: 1, name: 'My visitors' });
+      expect(s.calls.find((c) => c.key === 'POST /visits')!.body.premisesId).toBe('p2');
+    });
+
     it('server error keeps the form filled', async () => {
       const s = server({ 'POST /visits': () => json(422, { error: 'VALIDATION_FAILED', message: 'A pass cannot be longer than 24 hours.' }) });
       renderApp('/my/invite', s);

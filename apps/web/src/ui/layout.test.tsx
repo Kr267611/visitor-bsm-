@@ -178,19 +178,36 @@ describe('side menu', () => {
 
     it('shows business name and switches premises for every request', async () => {
       signIn(USERS.reception);
+      localStorage.setItem('visitor.premises', '"p1"');
       const s = server({ 'GET /me': () => json(200, profile()) });
       renderApp('/desk/inside', s);
       expect(await within(menu().parentElement as HTMLElement).findByText('Acme Pvt Ltd')).toBeInTheDocument();
+      // Both gates together until someone picks one; a choice saved before that meant "all" is forgotten.
       const select = await screen.findByLabelText('Premises');
-      expect(select).toHaveValue('p1');
+      expect(select).toHaveDisplayValue('All premises');
+      const premisesOf = (c?: { init: RequestInit }) => (c?.init.headers as Record<string, string>)['X-Premises-Id'];
+      expect(premisesOf(s.calls.find((c) => c.key === 'GET /dashboard/live'))).toBeUndefined();
       const before = s.calls.length;
       await userEvent.setup().selectOptions(select, 'p2');
-      expect(localStorage.getItem('visitor.premises')).toBe('"p2"');
       await screen.findByRole('heading', { level: 1, name: 'Inside' });
       await vi.waitFor(() => {
         const later = s.calls.slice(before).find((c) => c.key === 'GET /dashboard/live');
-        expect((later?.init.headers as Record<string, string>)['X-Premises-Id']).toBe('p2');
+        expect(premisesOf(later)).toBe('p2');
       });
+      const again = s.calls.length;
+      await userEvent.setup().selectOptions(await screen.findByLabelText('Premises'), 'All premises');
+      await vi.waitFor(() => {
+        const later = s.calls.slice(again).find((c) => c.key === 'GET /dashboard/live');
+        expect(later).toBeDefined();
+        expect(premisesOf(later)).toBeUndefined();
+      });
+    });
+
+    it('a guard always works from every gate: no switcher that could hide a visitor', async () => {
+      signIn(USERS.guard);
+      renderApp('/desk/inside', server({ 'GET /me': () => json(200, profile()) }));
+      expect(await screen.findByText('Head Office, Plant 2')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Premises')).toBeNull();
     });
 
     it('one premises shows its name, no switcher', async () => {

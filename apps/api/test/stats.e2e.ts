@@ -46,7 +46,7 @@ describe('dashboard stats', () => {
 
   it('counts visits, invites, walk-ins and rejections by India day, month and total', async () => {
     const { site, inside, waiting } = await seed();
-    const stats = await inTenant(ctx, ctx.app.get(DashboardService)).stats(site.id, 'month', now);
+    const stats = await inTenant(ctx, ctx.app.get(DashboardService)).stats([site.id], 'month', now);
 
     expect(stats.visits).toEqual({ today: 1, month: 2, total: 4 });
     expect(stats.invites).toEqual({ today: 1, month: 2, total: 4 });
@@ -65,8 +65,8 @@ describe('dashboard stats', () => {
   it('host-wise visits follow the chosen period', async () => {
     const { site } = await seed();
     const service = inTenant(ctx, ctx.app.get(DashboardService));
-    expect((await service.stats(site.id, 'today', now)).hostWise).toEqual([{ name: 'Anita Singh', count: 1 }]);
-    expect((await service.stats(site.id, 'year', now)).hostWise).toEqual([
+    expect((await service.stats([site.id], 'today', now)).hostWise).toEqual([{ name: 'Anita Singh', count: 1 }]);
+    expect((await service.stats([site.id], 'year', now)).hostWise).toEqual([
       { name: 'Anita Singh', count: 2 },
       { name: 'Rakesh Patel', count: 2 },
     ]);

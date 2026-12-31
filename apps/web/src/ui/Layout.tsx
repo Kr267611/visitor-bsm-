@@ -92,17 +92,26 @@ export function useFeature() {
   return (feature: string) => !Array.isArray(features) || features.includes(feature);
 }
 
+/** With several premises, lists say which one a visitor came to. */
+export function useSeveralPremises(): boolean {
+  const premises = useProfile().data?.premises;
+  return Array.isArray(premises) && premises.length > 1;
+}
+
 function PremisesSwitcher({ profile }: { profile: Profile }) {
-  const { premisesId, switchPremises } = useAuth();
+  const { user, premisesId, switchPremises } = useAuth();
   const list = Array.isArray(profile.premises) ? profile.premises : [];
-  if (list.length < 2) return list[0] ? <span className="muted small premises-name">{list[0].name}</span> : null;
-  const active = premisesId ?? profile.activePremisesId ?? '';
+  // A guard always works from every gate they belong to, so a choice made here can never hide a visitor.
+  if (list.length < 2 || user?.role === 'guard') {
+    return list[0] ? <span className="muted small premises-name">{list.map((p) => p.name).join(', ')}</span> : null;
+  }
   return (
     <div className="stack premises-switch">
       <label htmlFor="premises-switch" className="muted small">
         Premises
       </label>
-      <select id="premises-switch" value={active} onChange={(e) => switchPremises(e.target.value)}>
+      <select id="premises-switch" value={premisesId ?? ''} onChange={(e) => switchPremises(e.target.value || null)}>
+        <option value="">All premises</option>
         {list.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -242,10 +251,10 @@ function Shell() {
 export function Layout() {
   const { user, premisesId } = useAuth();
   const { modules } = useModules();
-  // A premises change also needs a new live connection for that premises.
+  // A premises change also needs a new live connection.
   const has = useFeature();
   return (
-    <LiveSiteProvider key={premisesId ?? 'default'} enabled={!!user && has('dashboard') && hasAny(modules, DESK_FEED_MODULES)}>
+    <LiveSiteProvider key={premisesId ?? 'all'} enabled={!!user && has('dashboard') && hasAny(modules, DESK_FEED_MODULES)}>
       <Shell />
     </LiveSiteProvider>
   );

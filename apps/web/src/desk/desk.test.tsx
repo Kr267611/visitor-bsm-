@@ -282,4 +282,42 @@ describe('desk pages', () => {
     renderApp('/desk/inside', s);
     expect(await screen.findByLabelText('Your gate')).toHaveValue('g2');
   });
+
+  describe('a company with two gates', () => {
+    const two = [
+      { id: 'p1', name: 'Head Office', isDefault: true },
+      { id: 'p2', name: 'BSM 2', isDefault: false },
+    ];
+    const both = (premises = two) =>
+      server({
+        'GET /me': () => json(200, { delegateId: null, premises, activePremisesId: 'p1', features: ['dashboard'] }),
+        'GET /dashboard/live': () =>
+          json(200, {
+            ...dashboard,
+            inside: [
+              visit('in1', { status: 'CHECKED_IN', premisesName: 'Head Office' }),
+              visit('in2', { status: 'CHECKED_IN', premisesName: 'BSM 2' }),
+            ],
+          }),
+        'GET /gates': () =>
+          json(200, [
+            { id: 'g1', name: 'Main Gate', premisesId: 'p1', premisesName: 'Head Office' },
+            { id: 'g2', name: 'Main Gate', premisesId: 'p2', premisesName: 'BSM 2' },
+          ]),
+      });
+    const row = async (name: string) => (await within(main()).findByText(name)).closest('.visit-row') as HTMLElement;
+
+    it('one Inside list says where each visitor came in, and each gate by its premises', async () => {
+      renderApp('/desk/inside', both());
+      expect(within(await row('Visitor in1')).getByText('Head Office')).toBeInTheDocument();
+      expect(within(await row('Visitor in2')).getByText('BSM 2')).toBeInTheDocument();
+      const gates = within(await screen.findByLabelText('Your gate')).getAllByRole('option');
+      expect(gates.map((o) => o.textContent)).toEqual(['Head Office – Main Gate', 'BSM 2 – Main Gate']);
+    });
+
+    it('with one premises its name is not repeated on every row', async () => {
+      renderApp('/desk/inside', both(two.slice(0, 1)));
+      expect(within(await row('Visitor in1')).queryByText('Head Office')).toBeNull();
+    });
+  });
 });

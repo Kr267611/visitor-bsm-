@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
+import { useSeveralPremises } from '../ui/Layout';
 import { EmptyState, PageHeader } from '../ui/Page';
 import { StatusBadge } from '../ui/StatusBadge';
 import { formatWhen, timeInside } from './GatePassPage';
@@ -16,7 +17,7 @@ export function istToday(now = new Date()): string {
   return new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
-const CSV_HEAD = ['Gate pass', 'Visit', 'Visitor', 'Company', 'Mobile', 'Purpose', 'About', 'Met', 'In', 'Out', 'Time inside', 'Items carried out', 'Status'];
+const CSV_HEAD = ['Gate pass', 'Visit', 'Visitor', 'Company', 'Mobile', 'Purpose', 'About', 'Met', 'In', 'Out', 'Time inside', 'Items carried out', 'Status', 'Premises'];
 
 export function toCsv(rows: GatePass[]): string {
   const cell = (v: string | null | undefined) => {
@@ -38,6 +39,7 @@ export function toCsv(rows: GatePass[]): string {
       timeInside(p.inAt, p.outAt),
       p.itemsOut,
       p.status === 'CHECKED_OUT' ? 'Left' : 'Inside',
+      p.premisesName,
     ]
       .map(cell)
       .join(','),
@@ -58,6 +60,7 @@ function download(name: string, text: string) {
 /** Who came in on the chosen days: in and out times, time inside, items, and each gate pass. */
 export function RegisterPage() {
   const api = useApi();
+  const several = useSeveralPremises();
   const today = istToday();
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -120,6 +123,7 @@ export function RegisterPage() {
                   <td>
                     <strong>{p.visitorName}</strong>
                     <span className="cell-sub">{[p.company, p.phone].filter(Boolean).join(' · ')}</span>
+                    {several && <span className="cell-sub">{p.premisesName}</span>}
                   </td>
                   <td className="cell-wrap">{p.purposeNote ? `${p.purpose} — ${p.purposeNote}` : p.purpose}</td>
                   <td>{p.hostName}</td>

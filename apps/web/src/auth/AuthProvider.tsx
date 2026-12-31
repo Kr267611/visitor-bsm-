@@ -5,10 +5,10 @@ import { loadPremisesId, loadUser, savePremisesId, saveUser, useWebClient } from
 
 interface Auth {
   user: SessionUser | null;
-  /** Selected premises; null means the server default. */
+  /** The one premises whose lists are shown; null means all of the user's. */
   premisesId: string | null;
   signedIn(session: Session): void;
-  switchPremises(id: string): void;
+  switchPremises(id: string | null): void;
   logout(): Promise<void>;
 }
 

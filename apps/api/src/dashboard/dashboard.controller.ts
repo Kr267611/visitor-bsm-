@@ -14,15 +14,15 @@ export class DashboardController {
   @Get('live')
   live(@CurrentUser() user: AuthUser) {
     if (!user.premisesId) throw new ApiException(422, 'VALIDATION_FAILED', 'Your account has no premises assigned.');
-    return this.dashboard.live(user.premisesId);
+    return this.dashboard.live(user.listPremisesIds);
   }
 
-  /** Counts and charts for the user's premises. */
+  /** Counts and charts for the user's premises, all together or the selected one. */
   @RequireModule('dashboard')
   @Get('stats')
   stats(@CurrentUser() user: AuthUser, @Query('period') period?: string) {
     if (!user.premisesId) throw new ApiException(422, 'VALIDATION_FAILED', 'Your account has no premises assigned.');
     const chosen: StatsPeriod = period === 'today' || period === 'year' ? period : 'month';
-    return this.dashboard.stats(user.premisesId, chosen);
+    return this.dashboard.stats(user.listPremisesIds, chosen);
   }
 }

@@ -1,4 +1,4 @@
-import type { Gate } from '@visitor/shared';
+import { gateLabel, type Gate } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useApi } from '../api';
@@ -39,7 +39,7 @@ export function useGateChoice() {
   return { gates: gates.data, gateId, setGateId };
 }
 
-/** Only shown when the premises has more than one gate. */
+/** Only shown when there is more than one gate. Gates of several premises carry the premises name. */
 export function GateSelect({ gates, gateId, onChange }: { gates?: Gate[]; gateId: string; onChange(id: string): void }) {
   if (!gates || gates.length < 2) return null;
   return (
@@ -48,7 +48,7 @@ export function GateSelect({ gates, gateId, onChange }: { gates?: Gate[]; gateId
       <select id="desk-gate" style={{ width: 'auto' }} value={gateId} onChange={(e) => onChange(e.target.value)}>
         {gates.map((gate) => (
           <option key={gate.id} value={gate.id}>
-            {gate.name}
+            {gateLabel(gate, gates)}
           </option>
         ))}
       </select>
