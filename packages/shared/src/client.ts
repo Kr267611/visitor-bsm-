@@ -272,6 +272,8 @@ export interface SelfCheckInInfo {
   verifyPhone: boolean;
   /** False: visitors go straight in after the form, so they must choose who they came to meet. */
   needsApproval: boolean;
+  /** True: regular parties get a short form (party and mobile). Missing on an older server. */
+  partyForm?: boolean;
   status: 'open' | 'closed' | 'unavailable';
   visitStart: string | null;
   visitEnd: string | null;
@@ -591,6 +593,12 @@ export function createApiClient(options: ApiClientOptions) {
           request<{ key: string }>('POST', `${base}/photo`, { ...withSession(session), form: photoForm(file) }),
         checkIn: (session: string, body: SelfCheckInRequest) =>
           request<{ status: VisitStatus; token: string; existing: boolean }>('POST', `${base}/check-in`, {
+            ...withSession(session),
+            body,
+          }),
+        /** A regular party's short check-in: no name, photo, purpose or host. */
+        partyCheckIn: (session: string, body: { partyId: string; consent: boolean; location?: GeoPosition }) =>
+          request<{ status: VisitStatus; token: string; existing: boolean }>('POST', `${base}/party-check-in`, {
             ...withSession(session),
             body,
           }),

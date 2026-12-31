@@ -8,6 +8,7 @@ import { RECEPTION_DESK } from '../common/records';
 import { istDayRange } from '../common/time';
 import { StorageService } from '../storage/storage.service';
 import { TENANT_PRISMA, TenantPrismaClient } from '../tenancy/tenant-prisma';
+import { visitPerson } from '../visits/visit-person';
 
 const PASS_INCLUDE = {
   visitor: true,
@@ -75,6 +76,8 @@ export class GatePassController {
             { visitor: { name: { contains: text, mode: 'insensitive' } } },
             { visitor: { company: { contains: text, mode: 'insensitive' } } },
             { visitor: { phone: { contains: text } } },
+            // A regular party's short check-in shows the party, which is kept on the visit.
+            { type: 'SELF', invitedName: { contains: text, mode: 'insensitive' } },
             { gatePassNo: { contains: text, mode: 'insensitive' } },
             { code: { contains: text, mode: 'insensitive' } },
           ],
@@ -88,6 +91,7 @@ export class GatePassController {
   }
 
   private toPass(v: PassVisit, checkedOutBy: string | null): GatePass {
+    const person = visitPerson(v);
     return {
       visitId: v.id,
       gatePassNo: v.gatePassNo,
@@ -95,10 +99,10 @@ export class GatePassController {
       status: v.status,
       businessName: v.premises.business.name,
       premisesName: v.premises.name,
-      visitorName: v.visitor.name,
-      company: v.visitor.company,
+      visitorName: person.name,
+      company: person.company,
       phone: v.visitor.phone,
-      photoUrl: v.visitor.photoKey ? this.storage.photoUrl(v.visitor.photoKey) : null,
+      photoUrl: person.photoKey ? this.storage.photoUrl(person.photoKey) : null,
       hostName: v.host?.name ?? RECEPTION_DESK,
       purpose: v.purpose,
       purposeNote: v.purposeNote,

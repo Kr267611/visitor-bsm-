@@ -4,11 +4,9 @@ import { Navigate, useSearchParams } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
 import { useAuth } from './AuthProvider';
 import { PasswordInput } from '../ui/PasswordInput';
-import { waitForServer } from './waitForServer';
+import { SERVER_STARTING, STARTING_NOTICE_MS, waitForServer } from './waitForServer';
 
 const DEVICE = 'Web browser';
-/** A server that is already up answers well within this time. */
-const STARTING_NOTICE_MS = 3_000;
 
 /** Only paths inside this app, never an external link. */
 function safeNext(next: string | null): string | null {
@@ -147,7 +145,7 @@ export function LoginPage() {
 
   const message = starting ? (
     <p role="status" className="notice">
-      The server is starting. This can take about a minute. Please keep this page open.
+      {SERVER_STARTING}
     </p>
   ) : (
     error && (

@@ -1,9 +1,12 @@
-import { ApiError, GeoPosition, normalizeIndianPhone, Party, SelfCheckInHost, SelfCheckInSession } from '@visitor/shared';
+import { ApiError, GeoPosition, NetworkError, normalizeIndianPhone, Party, SelfCheckInHost, SelfCheckInSession } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { errorMessage, useApi } from '../api';
+import { SERVER_STARTING, STARTING_NOTICE_MS, waitForServer } from '../auth/waitForServer';
 import { compressPhoto, PhotoError } from './compressPhoto';
+import { PartyForm } from './PartyForm';
+import { PartyPicker } from './PartyPicker';
 
 type Step = 'form' | 'otp' | 'checked-in';
 
@@ -57,14 +60,6 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
   );
 }
 
-/** The party search needs this many letters (the server says the same). */
-const PARTY_MIN_LETTERS = 3;
-
-/** "RAM TEXTILES (RAM TEX)", or just the name when the marka adds nothing. */
-function partyLabel(p: Party): string {
-  return p.marka && p.marka.toLowerCase() !== p.name.toLowerCase() ? `${p.name} (${p.marka})` : p.name;
-}
-
 /**
  * Visitor self check-in from the premises QR poster. The visitor fills the whole form first,
  * then an OTP proves the phone and the request goes to the reception desk. Once approved,
@@ -75,7 +70,21 @@ export function SelfCheckInPage() {
   const api = useApi();
   const navigate = useNavigate();
   const desk = useMemo(() => api.selfCheckIn(business, premises), [api, business, premises]);
-  const info = useQuery({ queryKey: ['self-checkin', business, premises], queryFn: desk.info, retry: false });
+  const info = useQuery({
+    queryKey: ['self-checkin', business, premises],
+    queryFn: async () => {
+      try {
+        return await desk.info();
+      } catch (e) {
+        if (!(e instanceof NetworkError)) throw e;
+        // The server may be asleep: the first visitor after a quiet spell wakes it.
+        await waitForServer(api.health);
+        return desk.info();
+      }
+    },
+    retry: false,
+  });
+  const [starting, setStarting] = useState(false);
 
   const [step, setStep] = useState<Step>('form');
   const [name, setName] = useState('');
@@ -92,14 +101,18 @@ export function SelfCheckInPage() {
   const [hostQuery, setHostQuery] = useState('');
   const [hostResults, setHostResults] = useState<SelfCheckInHost[]>([]);
   const [party, setParty] = useState<Party | null>(null);
-  const [partyQuery, setPartyQuery] = useState('');
-  const [partyResults, setPartyResults] = useState<Party[]>([]);
-  const lastPartyQuery = useRef('');
+  const [fullForm, setFullForm] = useState(false);
   const [location, setLocation] = useState<GeoPosition | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const uploadedKey = useRef<string | null>(null);
   const [earlier] = useState(() => earlierRequest(business, premises));
+
+  useEffect(() => {
+    if (!info.isPending) return;
+    const notice = setTimeout(() => setStarting(true), STARTING_NOTICE_MS);
+    return () => clearTimeout(notice);
+  }, [info.isPending]);
 
   useEffect(
     () => () => {
@@ -142,16 +155,16 @@ export function SelfCheckInPage() {
   const formReady =
     !!name.trim() && !!phone.trim() && !!purpose && about.trim().length >= 3 && !!photo && consent && (!hostRequired || !!host);
 
-  /** A session for this number: needed before the host search. Started once and reused for the request. */
-  async function ensureSession(): Promise<SelfCheckInSession> {
-    if (session) return session;
+  /** A session for this number, and where it started. Started once, for the host search or the request, then reused. */
+  async function ensureSession(): Promise<{ current: SelfCheckInSession; where: GeoPosition | undefined }> {
+    if (session) return { current: session, where: location };
     const normalized = normalizeIndianPhone(phone);
     if (!normalized) throw new Error('Enter your mobile number first, then search for the person.');
     const where = info.data?.needsLocation ? await currentPosition() : undefined;
     setLocation(where);
     const started: SelfCheckInSession = { ...(await desk.start({ phone: normalized, location: where })), visitor: null, activeVisit: null };
     setSession(started);
-    return started;
+    return { current: started, where };
   }
 
   async function searchHosts(q: string) {
@@ -162,7 +175,7 @@ export function SelfCheckInPage() {
     }
     try {
       setError(null);
-      const current = await ensureSession();
+      const { current } = await ensureSession();
       setHostResults(await desk.hosts(current.sessionToken, q.trim()));
     } catch (e) {
       setHostResults([]);
@@ -170,37 +183,28 @@ export function SelfCheckInPage() {
     }
   }
 
-  /** Regular parties by name or marka. Needs no session, so it works with or without OTP. */
-  async function searchParties(q: string) {
-    setPartyQuery(q);
-    const text = q.trim();
-    lastPartyQuery.current = text;
-    if (text.length < PARTY_MIN_LETTERS) {
-      setPartyResults([]);
-      return;
-    }
+  /** Sends a check-in and opens its page, which shows the pass or the status. */
+  async function openVisit(checkIn: () => Promise<{ token: string }>) {
     try {
-      const found = await desk.parties(text);
-      // Typing fast sends several searches: only the latest one counts.
-      if (lastPartyQuery.current === text) setPartyResults(found);
-    } catch {
-      if (lastPartyQuery.current === text) setPartyResults([]);
+      const { token } = await checkIn();
+      rememberRequest(business, premises, token);
+      navigate(`/v/${token}`, { replace: true });
+    } catch (e) {
+      // An expired session needs a new OTP; anything else can be retried as is.
+      if (e instanceof ApiError && e.status === 401) {
+        setSession(null);
+        setOtp('');
+      }
+      throw e;
     }
   }
 
-  function clearParty() {
-    setParty(null);
-    setPartyQuery('');
-    setPartyResults([]);
-    lastPartyQuery.current = '';
-  }
-
-  /** Sends the request to the desk with a verified session. */
-  async function sendRequest(current: SelfCheckInSession, where: GeoPosition | undefined) {
-    try {
+  /** Sends the full form to the desk with a verified session. */
+  function sendRequest(current: SelfCheckInSession, where: GeoPosition | undefined) {
+    return openVisit(async () => {
       // On retry, do not upload the photo again.
       if (photo) uploadedKey.current ??= (await desk.uploadPhoto(current.sessionToken, photo)).key;
-      const result = await desk.checkIn(current.sessionToken, {
+      return desk.checkIn(current.sessionToken, {
         name: name.trim(),
         // A picked party is saved as the company by the server.
         company: party ? undefined : company.trim() || undefined,
@@ -212,16 +216,29 @@ export function SelfCheckInPage() {
         consent,
         location: where,
       });
-      rememberRequest(business, premises, result.token);
-      navigate(`/v/${result.token}`, { replace: true });
-    } catch (e) {
-      // An expired session needs a new OTP; anything else can be retried as is.
-      if (e instanceof ApiError && e.status === 401) {
-        setSession(null);
-        setOtp('');
-      }
-      throw e;
+    });
+  }
+
+  /** The short form for regular parties. Tapping its button is the consent. */
+  function submitParty(event: FormEvent) {
+    event.preventDefault();
+    if (!party || busy) return;
+    if (!normalizeIndianPhone(phone)) {
+      setError('Enter a valid 10-digit mobile number.');
+      return;
     }
+    void run(async () => {
+      const { current, where } = await ensureSession();
+      await openVisit(() => desk.partyCheckIn(current.sessionToken, { partyId: party.id, consent: true, location: where }));
+    });
+  }
+
+  function changePhone(value: string) {
+    setPhone(value);
+    // A new number has to be verified again.
+    if (session) setSession(null);
+    setHost(null);
+    setHostResults([]);
   }
 
   function submitForm(event: FormEvent) {
@@ -240,11 +257,8 @@ export function SelfCheckInPage() {
       }
       if (!info.data?.verifyPhone) {
         // No OTP here: the request goes straight to the gate, which approves it.
-        const where = info.data?.needsLocation ? await currentPosition() : undefined;
-        setLocation(where);
-        const started: SelfCheckInSession = { ...(await desk.start({ phone: normalized, location: where })), visitor: null, activeVisit: null };
-        setSession(started);
-        await sendRequest(started, where);
+        const { current, where } = await ensureSession();
+        await sendRequest(current, where);
         return;
       }
       await desk.requestOtp(normalized);
@@ -288,7 +302,17 @@ export function SelfCheckInPage() {
     </p>
   );
 
-  if (info.isPending) return <Shell title="Loading…" />;
+  if (info.isPending) {
+    return (
+      <Shell title="Loading…">
+        {starting && (
+          <p role="status" className="muted">
+            {SERVER_STARTING}
+          </p>
+        )}
+      </Shell>
+    );
+  }
   if (info.isError) {
     const missing = info.error instanceof ApiError && info.error.status === 404;
     return (
@@ -373,10 +397,30 @@ export function SelfCheckInPage() {
     );
   }
 
+  const partyTab = !!place.partyForm && !fullForm;
+  function switchForm(full: boolean) {
+    setFullForm(full);
+    setError(null);
+  }
+
   return (
     <Shell title="Visitor check-in" subtitle={subtitle}>
+      {place.partyForm && (
+        <div className="tabs" role="tablist" aria-label="Who is visiting">
+          <button type="button" role="tab" aria-selected={partyTab} onClick={() => switchForm(false)}>
+            Party / Marka
+          </button>
+          <button type="button" role="tab" aria-selected={!partyTab} onClick={() => switchForm(true)}>
+            Other visitor
+          </button>
+        </div>
+      )}
       <p className="muted">
-        {place.verifyPhone
+        {partyTab
+          ? place.needsApproval
+            ? 'Regular party? Pick your party and send. The security guard at the gate will let you in. No app needed.'
+            : 'Regular party? Pick your party and go in. No app needed.'
+          : place.verifyPhone
           ? 'Fill in your details. We will then send an OTP to your mobile. No app needed.'
           : place.needsApproval === false
             ? 'Fill in your details and send. Then you can go in and wait; the person you came to meet is told. No app needed.'
@@ -387,170 +431,148 @@ export function SelfCheckInPage() {
           You already sent a request from this phone. Open it
         </Link>
       )}
-      <form className="stack" onSubmit={submitForm}>
-        <label htmlFor="sc-name">Your name</label>
-        <input id="sc-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-
-        <label htmlFor="sc-phone">Mobile number</label>
-        <input
-          id="sc-phone"
-          inputMode="tel"
-          autoComplete="tel"
-          value={phone}
-          onChange={(e) => {
-            setPhone(e.target.value);
-            // A new number has to be verified again.
-            if (session) setSession(null);
-            setHost(null);
-            setHostResults([]);
-          }}
-          required
+      {partyTab ? (
+        <PartyForm
+          party={party}
+          onParty={setParty}
+          search={desk.parties}
+          phone={phone}
+          onPhone={changePhone}
+          needsApproval={place.needsApproval}
+          busy={busy}
+          alert={alert}
+          onSubmit={submitParty}
         />
+      ) : (
+        <form className="stack" onSubmit={submitForm}>
+          <label htmlFor="sc-name">Your name</label>
+          <input id="sc-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
 
-        <label htmlFor="sc-party">Party or marka</label>
-        {party ? (
-          <p className="row">
-            <strong>Party: {partyLabel(party)}</strong>{' '}
-            <button type="button" className="link" aria-label="Change party" onClick={clearParty}>
-              Change
-            </button>
-          </p>
-        ) : (
-          <>
-            <input
-              id="sc-party"
-              type="search"
-              value={partyQuery}
-              onChange={(e) => void searchParties(e.target.value)}
-              placeholder="Type party name or marka"
-              autoComplete="off"
-            />
-            {partyResults.length > 0 && (
-              <ul className="host-results">
-                {partyResults.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setParty(p);
-                        setPartyResults([]);
-                      }}
-                    >
-                      {p.marka ? `${p.name} · ${p.marka}` : p.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="muted small">Regular party? Type your party name or marka and pick it from the list. Others leave this blank.</p>
-          </>
-        )}
+          <label htmlFor="sc-phone">Mobile number</label>
+          <input
+            id="sc-phone"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => changePhone(e.target.value)}
+            required
+          />
 
-        {!party && (
-          <>
-            <label htmlFor="sc-company">Company or firm</label>
-            <input
-              id="sc-company"
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
-              autoComplete="organization"
-              placeholder="e.g. ABC Traders (leave blank if personal)"
-            />
-          </>
-        )}
+          <PartyPicker
+            id="sc-party"
+            label="Party or marka"
+            hint="Regular party? Type your party name or marka and pick it from the list. Others leave this blank."
+            party={party}
+            onChange={setParty}
+            search={desk.parties}
+          />
 
-        <label htmlFor="sc-purpose">Purpose of visit</label>
-        <select id="sc-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} required>
-          <option value="">Choose the purpose</option>
-          {place.purposes.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
+          {!party && (
+            <>
+              <label htmlFor="sc-company">Company or firm</label>
+              <input
+                id="sc-company"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                autoComplete="organization"
+                placeholder="e.g. ABC Traders (leave blank if personal)"
+              />
+            </>
+          )}
 
-        <label htmlFor="sc-about">About your visit</label>
-        <textarea
-          id="sc-about"
-          rows={3}
-          maxLength={300}
-          value={about}
-          onChange={(e) => setAbout(e.target.value)}
-          placeholder={
-            canPickHost ? 'e.g. Yarn delivery for order 452' : 'Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master'
-          }
-          required
-        />
-        {place.needsApproval !== false && (
-          <p className="muted small">Your request goes to the security guard at the gate, who will let you in.</p>
-        )}
+          <label htmlFor="sc-purpose">Purpose of visit</label>
+          <select id="sc-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} required>
+            <option value="">Choose the purpose</option>
+            {place.purposes.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
 
-        {canPickHost && (
-          <>
-            <label htmlFor="sc-host">Who are you here to meet?</label>
-            {host ? (
-              <p className="row">
-                <strong>Meeting: {host.name}</strong>{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    setHost(null);
-                    setHostQuery('');
-                    setHostResults([]);
-                  }}
-                >
-                  Change
-                </button>
-              </p>
-            ) : (
-              <>
-                <input
-                  id="sc-host"
-                  type="search"
-                  value={hostQuery}
-                  onChange={(e) => void searchHosts(e.target.value)}
-                  placeholder="Type a name, e.g. Anita"
-                  autoComplete="off"
-                />
-                {hostResults.length > 0 && (
-                  <ul className="host-results">
-                    {hostResults.map((h) => (
-                      <li key={h.id}>
-                        <button type="button" onClick={() => setHost(h)}>
-                          {h.name}
-                          {(h.designation || h.department) && (
-                            <span className="muted small"> · {[h.designation, h.department].filter(Boolean).join(', ')}</span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="muted small">{hostRequired ? 'Choose who you came to meet.' : 'Optional: they will be told you are here.'}</p>
-              </>
-            )}
-          </>
-        )}
+          <label htmlFor="sc-about">About your visit</label>
+          <textarea
+            id="sc-about"
+            rows={3}
+            maxLength={300}
+            value={about}
+            onChange={(e) => setAbout(e.target.value)}
+            placeholder={
+              canPickHost ? 'e.g. Yarn delivery for order 452' : 'Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master'
+            }
+            required
+          />
+          {place.needsApproval !== false && (
+            <p className="muted small">Your request goes to the security guard at the gate, who will let you in.</p>
+          )}
 
-        <label htmlFor="sc-photo">Your photo</label>
-        <input id="sc-photo" type="file" accept="image/*" capture="user" onChange={choosePhoto} />
-        {preview && <img src={preview} alt="Selected photo" className="photo-preview" />}
-        <p className="muted small">The guard uses this to recognise you at the gate.</p>
+          {canPickHost && (
+            <>
+              <label htmlFor="sc-host">Who are you here to meet?</label>
+              {host ? (
+                <p className="row">
+                  <strong>Meeting: {host.name}</strong>{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setHost(null);
+                      setHostQuery('');
+                      setHostResults([]);
+                    }}
+                  >
+                    Change
+                  </button>
+                </p>
+              ) : (
+                <>
+                  <input
+                    id="sc-host"
+                    type="search"
+                    value={hostQuery}
+                    onChange={(e) => void searchHosts(e.target.value)}
+                    placeholder="Type a name, e.g. Anita"
+                    autoComplete="off"
+                  />
+                  {hostResults.length > 0 && (
+                    <ul className="host-results">
+                      {hostResults.map((h) => (
+                        <li key={h.id}>
+                          <button type="button" onClick={() => setHost(h)}>
+                            {h.name}
+                            {(h.designation || h.department) && (
+                              <span className="muted small"> · {[h.designation, h.department].filter(Boolean).join(', ')}</span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="muted small">{hostRequired ? 'Choose who you came to meet.' : 'Optional: they will be told you are here.'}</p>
+                </>
+              )}
+            </>
+          )}
 
-        <label className="check">
-          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>
-            I agree that my details and photo will be stored for the visitor record.{' '}
-            <Link to="/privacy">Privacy notice</Link>
-          </span>
-        </label>
+          <label htmlFor="sc-photo">Your photo</label>
+          <input id="sc-photo" type="file" accept="image/*" capture="user" onChange={choosePhoto} />
+          {preview && <img src={preview} alt="Selected photo" className="photo-preview" />}
+          <p className="muted small">The guard uses this to recognise you at the gate.</p>
 
-        {alert}
-        <button type="submit" className="primary" disabled={!formReady || busy}>
-          {busy ? 'Please wait…' : session || !place.verifyPhone ? 'Send request' : 'Send OTP'}
-        </button>
-      </form>
+          <label className="check">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>
+              I agree that my details and photo will be stored for the visitor record.{' '}
+              <Link to="/privacy">Privacy notice</Link>
+            </span>
+          </label>
+
+          {alert}
+          <button type="submit" className="primary" disabled={!formReady || busy}>
+            {busy ? 'Please wait…' : session || !place.verifyPhone ? 'Send request' : 'Send OTP'}
+          </button>
+        </form>
+      )}
     </Shell>
   );
 }

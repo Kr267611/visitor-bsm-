@@ -10,6 +10,7 @@ import { TENANT_PRISMA, TenantPrismaClient } from '../tenancy/tenant-prisma';
 import { StorageService } from '../storage/storage.service';
 import { inviteLink, newInviteToken } from './invite-tokens';
 import { VisitLifecycleService } from './visit-lifecycle.service';
+import { visitPerson } from './visit-person';
 import { RECEPTION_DESK } from '../common/records';
 
 const MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -205,16 +206,15 @@ export class VisitsService {
   }
 
   toSummary(v: VisitWithPeople): VisitSummary {
-    // Before the visitor fills the form, the host sees only what the host typed.
-    // Otherwise anyone could enter a number and see the saved name and photo behind it.
     const invited = v.status === 'INVITED';
+    const person = visitPerson(v);
     return {
       id: v.id,
       code: v.code,
       status: v.status,
-      visitorName: invited ? (v.invitedName ?? v.visitor.name) : v.visitor.name,
-      company: invited ? null : v.visitor.company,
-      photoUrl: !invited && v.visitor.photoKey ? this.storage.photoUrl(v.visitor.photoKey) : null,
+      visitorName: person.name,
+      company: person.company,
+      photoUrl: person.photoKey ? this.storage.photoUrl(person.photoKey) : null,
       hostName: v.host?.name ?? RECEPTION_DESK,
       validFrom: v.validFrom.toISOString(),
       validTo: v.validTo.toISOString(),

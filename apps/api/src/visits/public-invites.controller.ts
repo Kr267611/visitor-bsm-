@@ -14,6 +14,7 @@ import { photoInterceptor, requireJpeg } from '../storage/uploads.controller';
 import { InvalidTransitionError } from './errors';
 import { hashInviteToken } from './invite-tokens';
 import { VisitLifecycleService } from './visit-lifecycle.service';
+import { visitPerson } from './visit-person';
 import { VISIT_INCLUDE, VisitWithPeople } from './visits.service';
 import { RECEPTION_DESK } from '../common/records';
 
@@ -54,7 +55,7 @@ export class PublicInvitesController {
     const hasPass = v.status === 'APPROVED' || v.status === 'CHECKED_IN';
     return {
       status: v.status,
-      visitorName: v.status === 'INVITED' ? (v.invitedName ?? v.visitor.name) : v.visitor.name,
+      visitorName: visitPerson(v).name,
       hostName: v.host?.name ?? RECEPTION_DESK,
       siteName: v.premises.name,
       validFrom: v.validFrom.toISOString(),

@@ -9,6 +9,7 @@ import { TENANT_PRISMA, TenantPrismaClient } from '../tenancy/tenant-prisma';
 import { StorageService } from '../storage/storage.service';
 import { InvalidTransitionError } from '../visits/errors';
 import { VisitLifecycleService } from '../visits/visit-lifecycle.service';
+import { visitPerson } from '../visits/visit-person';
 import { VISIT_INCLUDE } from '../visits/visits.service';
 
 const PASS_EARLY_GRACE_MIN = 30;
@@ -191,13 +192,14 @@ export class GateService {
   }
 
   private result(result: 'CHECKED_IN' | 'CHECKED_OUT', visit: GateVisit) {
+    const person = visitPerson(visit);
     return {
       result,
       visitId: visit.id,
       visitor: {
-        name: visit.visitor.name,
-        company: visit.visitor.company,
-        photoUrl: visit.visitor.photoKey ? this.storage.photoUrl(visit.visitor.photoKey) : null,
+        name: person.name,
+        company: person.company,
+        photoUrl: person.photoKey ? this.storage.photoUrl(person.photoKey) : null,
       },
       host: visit.host?.name ?? RECEPTION_DESK,
       validTo: visit.validTo.toISOString(),

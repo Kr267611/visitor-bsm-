@@ -58,6 +58,15 @@ export interface CheckInInput {
   location?: Location;
 }
 
+/** A regular party's short check-in: the party and the phone (from the session) are all there is. */
+export interface PartyCheckInInput {
+  partyId: string;
+  consent: boolean;
+  location?: Location;
+}
+
+const PARTY_PURPOSE = 'Party visit';
+
 type LoadedPremises = NonNullable<Awaited<ReturnType<SelfCheckInService['find']>>>;
 
 const unavailable = () =>
@@ -139,9 +148,16 @@ export class SelfCheckInService {
       status: await this.availability(p),
       verifyPhone: p.setting?.verifyPhone ?? false,
       needsApproval: p.setting?.checkinOnApproval ?? true,
+      partyForm: await this.offersPartyForm(p),
       visitStart: p.setting?.visitStart ?? null,
       visitEnd: p.setting?.visitEnd ?? null,
     };
+  }
+
+  /** Regular parties get a short form (party and mobile), unless the phone has to be proved here. */
+  private async offersPartyForm(p: LoadedPremises): Promise<boolean> {
+    if (p.setting?.verifyPhone) return false;
+    return !!(await this.prisma.party.findFirst({ where: { businessId: p.businessId }, select: { id: true } }));
   }
 
   async sendOtp(businessSlug: string, premisesSlug: string, phone: string) {
@@ -258,18 +274,27 @@ export class SelfCheckInService {
   static readonly PARTY_MIN_LETTERS = 3;
   static readonly PARTY_RESULTS = 8;
 
+  /** Exact matches first, then names or markas starting with the text: a short marka must not drown in longer names. */
   async parties(businessSlug: string, premisesSlug: string, q: string) {
     if (q.length < SelfCheckInService.PARTY_MIN_LETTERS) return [];
     const p = await this.load(businessSlug, premisesSlug);
-    return this.prisma.party.findMany({
-      where: {
-        businessId: p.businessId,
-        OR: [{ name: { contains: q, mode: 'insensitive' } }, { marka: { contains: q, mode: 'insensitive' } }],
-      },
-      select: { id: true, name: true, marka: true },
-      orderBy: { nameKey: 'asc' },
-      take: SelfCheckInService.PARTY_RESULTS,
-    });
+    const text = q.toLowerCase();
+    return this.prisma.$queryRaw<{ id: string; name: string; marka: string | null }[]>`
+      SELECT id, name, marka
+      FROM (
+        SELECT id, name, marka, name_key, lower(trim(name)) AS n, lower(trim(coalesce(marka, ''))) AS m
+        FROM parties
+        WHERE business_id = ${p.businessId}::uuid
+      ) party
+      WHERE position(${text} IN n) > 0 OR position(${text} IN m) > 0
+      ORDER BY
+        CASE
+          WHEN n = ${text} OR m = ${text} THEN 0
+          WHEN starts_with(n, ${text}) OR starts_with(m, ${text}) THEN 1
+          ELSE 2
+        END,
+        name_key
+      LIMIT ${SelfCheckInService.PARTY_RESULTS}`;
   }
 
   photoPrefix(s: Session) {
@@ -282,7 +307,8 @@ export class SelfCheckInService {
     return { key };
   }
 
-  async checkIn(p: LoadedPremises, s: Session, input: CheckInInput) {
+  /** Checks every check-in shares. Returns the visit this verified number already has here, if any. */
+  private async beforeCheckIn(p: LoadedPremises, s: Session, input: { consent: boolean; location?: Location }) {
     await this.assertOpen(p);
     this.assertLocation(p, input.location);
     if (s.verified) {
@@ -301,6 +327,82 @@ export class SelfCheckInService {
     if (!input.consent) {
       throw new ApiException(422, 'CONSENT_REQUIRED', 'Please give consent to continue.');
     }
+    return null;
+  }
+
+  private async findParty(p: LoadedPremises, id: string) {
+    const party = await this.prisma.party.findFirst({ where: { id, businessId: p.businessId } });
+    if (!party) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose your party from the list again.');
+    return party;
+  }
+
+  /** When the consent was given, and until when the details may be kept. */
+  private consent(now: Date) {
+    return {
+      consentAt: now,
+      consentVersion: process.env.CONSENT_VERSION,
+      deleteAfter: new Date(now.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000),
+    };
+  }
+
+  private validity(p: LoadedPremises, now: Date) {
+    return { validFrom: now, validTo: new Date(now.getTime() + (p.setting?.defaultVisitMin ?? 240) * 60_000) };
+  }
+
+  /** A regular party: no name, photo, purpose or host is asked. The visit shows the party's name. */
+  async partyCheckIn(p: LoadedPremises, s: Session, input: PartyCheckInInput) {
+    const existing = await this.beforeCheckIn(p, s, input);
+    if (existing) return existing;
+    const party = await this.findParty(p, input.partyId);
+    const name = partyCompany(party);
+    const needsApproval = p.setting?.checkinOnApproval ?? true;
+
+    const now = new Date();
+    const { token, hash } = newInviteToken();
+    const visit = await runInTenant(p.businessId, async () => {
+      const visitor = await this.prisma.visitor.upsert({
+        where: { businessId_phone: { businessId: p.businessId, phone: s.phone } },
+        // A name and photo saved earlier for this number stay: only the full form replaces them.
+        update: this.consent(now),
+        create: { businessId: p.businessId, phone: s.phone, name, company: name, ...this.consent(now) },
+      });
+      const created = await this.lifecycle.create({
+        data: {
+          visitorId: visitor.id,
+          hostId: null,
+          businessId: p.businessId,
+          premisesId: p.id,
+          type: 'SELF',
+          purpose: PARTY_PURPOSE,
+          invitedName: name,
+          partyId: party.id,
+          status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
+          ...this.validity(p, now),
+          inviteTokenHash: hash,
+        },
+        actorId: null,
+        notify: [],
+      });
+      return needsApproval ? created : this.walkIn(created.id, now, []);
+    });
+    return { status: visit.status, token, existing: false };
+  }
+
+  /** No approval here: the visitor goes straight in. */
+  private walkIn(visitId: string, now: Date, notify: OutboxDraft[]) {
+    return this.lifecycle.apply({
+      visitId,
+      action: 'CHECK_IN',
+      actorId: null,
+      meta: { method: 'self' },
+      patch: { checkedInAt: now },
+      notify,
+    });
+  }
+
+  async checkIn(p: LoadedPremises, s: Session, input: CheckInInput) {
+    const existing = await this.beforeCheckIn(p, s, input);
+    if (existing) return existing;
     const host = input.hostId
       ? await this.prisma.user.findFirst({
           where: {
@@ -317,10 +419,7 @@ export class SelfCheckInService {
     // Without approval the visitor walks in, so someone must know they are coming.
     if (!needsApproval && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose who you came to meet.');
 
-    const party = input.partyId
-      ? await this.prisma.party.findFirst({ where: { id: input.partyId, businessId: p.businessId } })
-      : null;
-    if (input.partyId && !party) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose your party from the list again.');
+    const party = input.partyId ? await this.findParty(p, input.partyId) : null;
 
     const known = await this.prisma.visitor.findUnique({
       where: { businessId_phone: { businessId: p.businessId, phone: s.phone } },
@@ -339,16 +438,13 @@ export class SelfCheckInService {
     }
 
     const now = new Date();
-    const validTo = new Date(now.getTime() + (p.setting?.defaultVisitMin ?? 240) * 60_000);
     const { token, hash } = newInviteToken();
     const link = inviteLink(token);
     const details = {
       name: input.name,
       company: party ? partyCompany(party) : input.company,
       photoKey,
-      consentAt: now,
-      consentVersion: process.env.CONSENT_VERSION,
-      deleteAfter: new Date(now.getTime() + RETENTION_DAYS * 24 * 60 * 60 * 1000),
+      ...this.consent(now),
     };
 
     const visit = await runInTenant(p.businessId, async () => {
@@ -397,22 +493,18 @@ export class SelfCheckInService {
           purposeNote: input.purposeNote,
           partyId: party?.id ?? null,
           status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
-          validFrom: now,
-          validTo,
+          ...this.validity(p, now),
           inviteTokenHash: hash,
         },
         actorId: null,
         notify,
       });
       if (needsApproval) return created;
-      // No approval here: the visitor goes straight in and waits; the person they came to meet is told.
-      return this.lifecycle.apply({
-        visitId: created.id,
-        action: 'CHECK_IN',
-        actorId: null,
-        meta: { method: 'self' },
-        patch: { checkedInAt: now },
-        notify: host
+      // The visitor waits inside; the person they came to meet is told.
+      return this.walkIn(
+        created.id,
+        now,
+        host
           ? [
               {
                 channel: 'PUSH',
@@ -422,7 +514,7 @@ export class SelfCheckInService {
               },
             ]
           : [],
-      });
+      );
     });
     // Reminder and backup-person timers only make sense when a host must answer.
     if (needsApproval && host) await this.timers.schedule(visit.id);
