@@ -212,8 +212,9 @@ export class UsersController {
     const { clean, problems } = cleanRows(parseBody(importBody, body).rows);
     if (clean.some((r) => r.role === 'admin')) this.assertMayManage(me, { role: 'admin' });
 
-    const premises = await this.db.premises.findMany({ select: { id: true, name: true, isDefault: true } });
-    const defaultPremises = premises.find((p) => p.isDefault) ?? premises[0];
+    const premises = await this.db.premises.findMany({ select: { id: true, name: true } });
+    // Blank means everywhere the uploader may add people: for an admin, every premises of the company.
+    const everywhere = premises.filter((p) => me.premisesIds.includes(p.id)).map((p) => p.id);
     const premisesByName = new Map(premises.map((p) => [p.name.toLowerCase(), p.id]));
     const taken = await this.db.user.findMany({
       where: { OR: [{ phone: { in: clean.map((r) => r.phone) } }, { email: { in: clean.flatMap((r) => r.email ?? []) } }] },
@@ -225,15 +226,15 @@ export class UsersController {
       const errors: string[] = [];
       if (takenPhones.has(row.phone)) errors.push('A user with this mobile already exists.');
       if (row.email && takenEmails.has(row.email)) errors.push('A user with this email already exists.');
-      const premisesId = row.premises ? premisesByName.get(row.premises.toLowerCase()) : defaultPremises?.id;
-      if (!premisesId) errors.push(`Premises "${row.premises}" was not found.`);
+      const named = row.premises && premisesByName.get(row.premises.toLowerCase());
+      if (row.premises && !named) errors.push(`Premises "${row.premises}" was not found.`);
       if (errors.length) {
         problems.push({ line: row.line, errors });
         return [];
       }
-      return [{ ...row, premisesId: premisesId! }];
+      return [{ ...row, premisesIds: named ? [named] : everywhere }];
     });
-    this.assertOwnPremises(me, rows.map((r) => r.premisesId));
+    this.assertOwnPremises(me, rows.flatMap((r) => r.premisesIds));
     if (problems.length) {
       problems.sort((a, b) => a.line - b.line);
       throw new ApiException(422, 'VALIDATION_FAILED', `${problems.length} row(s) need fixing. Nothing was saved.`, {
@@ -296,7 +297,7 @@ export class UsersController {
                   : null,
                 isHost: row.isHost,
                 passwordHash: hashes[i],
-                premises: { create: { premisesId: row.premisesId, businessId } },
+                premises: { create: row.premisesIds.map((premisesId) => ({ premisesId, businessId })) },
               },
               select: USER_FIELDS,
             }),

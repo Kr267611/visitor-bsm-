@@ -119,11 +119,13 @@ function UserForm({
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const formRef = useRevealOnOpen<HTMLFormElement>();
 
-  // With a single premises there is nothing to choose: tick it.
-  const onlyPremisesId = premises.length === 1 ? premises[0].id : null;
+  // The gates belong to one company, so a new user starts at every premises. Ticked once: unticking stays.
+  const premisesTicked = useRef(!!editing);
   useEffect(() => {
-    if (onlyPremisesId && !form.premisesIds.length) set({ premisesIds: [onlyPremisesId] });
-  }, [onlyPremisesId, form.premisesIds.length]);
+    if (premisesTicked.current || !premises.length) return;
+    premisesTicked.current = true;
+    set({ premisesIds: premises.map((p) => p.id) });
+  }, [premises]);
 
   const designations = departments.find((d) => d.id === form.departmentId)?.designations ?? [];
   const designationHint = !form.departmentId
@@ -431,7 +433,7 @@ function BulkUpload({ onDone }: { onDone(message: string | null): void }) {
           user per line. Name, Mobile and Password are required.
         </li>
         <li>Role: Employee, Guard, Reception, Security or Admin (blank = Employee). Host: Yes or No (blank = Yes).</li>
-        <li>New departments and designations are created for you. Blank premises = the default premises.</li>
+        <li>New departments and designations are created for you. Blank premises = all premises.</li>
         <li>In Excel, save as CSV (File → Save As → CSV), then choose the file below.</li>
       </ol>
       <div className="stack">

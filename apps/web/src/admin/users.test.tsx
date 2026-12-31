@@ -185,6 +185,27 @@ describe('users panel', () => {
     expect(await screen.findByText('Ravi Kumar added.')).toBeInTheDocument();
   });
 
+  it('a new user starts at every premises; an existing user keeps their own', async () => {
+    const two = [...premisesList, { id: 'p2', name: 'BSM 2', code: 'XYZ987', webSlug: 'bsm-2', isDefault: false, address: null }];
+    renderApp('/admin/users', server({ 'GET /admin/premises': () => json(200, two) }));
+    const user = userEvent.setup();
+    await user.click(within(await rowOf('Alka Mishra')).getByRole('button', { name: 'Edit Alka Mishra' }));
+    const edit = within(screen.getByRole('form', { name: 'Edit Alka Mishra' }));
+    expect(edit.getByLabelText('Head Office')).toBeChecked();
+    expect(edit.getByLabelText('BSM 2')).not.toBeChecked();
+    await user.click(edit.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: '+ New user' }));
+    const form = within(screen.getByRole('form', { name: 'New user' }));
+    expect(form.getByLabelText('Head Office')).toBeChecked();
+    expect(form.getByLabelText('BSM 2')).toBeChecked();
+    // Unticking is still possible, and stays.
+    await user.click(form.getByLabelText('BSM 2'));
+    await user.click(form.getByLabelText('Head Office'));
+    expect(form.getByLabelText('BSM 2')).not.toBeChecked();
+    expect(form.getByLabelText('Head Office')).not.toBeChecked();
+  });
+
   it('everything ticked is saved as "no narrowing"; unticking all is refused', async () => {
     const s = server({ 'PATCH /admin/users/u2': () => json(200, person()) });
     renderApp('/admin/users', s);

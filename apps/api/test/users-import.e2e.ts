@@ -50,6 +50,19 @@ describe('users bulk upload', () => {
     await http().post('/auth/login').send({ identifier: '6352872742', password: 'abhi26', deviceName: 'X' }).expect(200);
   });
 
+  it('blank premises puts the person at every premises of the uploader; a named one only there', async () => {
+    const { site, business, token } = await setup();
+    const { site: second } = await seedSite(ctx.prisma, 'BSM 2', business.id);
+    await send(token, [
+      { name: 'Everywhere', mobile: '9811100011', password: 'every1' },
+      { name: 'One Place', mobile: '9811100012', password: 'oneone', premises: 'bsm 2' },
+    ]).expect(200);
+    const at = async (name: string) =>
+      (await ctx.prisma.user.findFirstOrThrow({ where: { name }, include: { premises: true } })).premises.map((p) => p.premisesId).sort();
+    expect(await at('Everywhere')).toEqual([site.id, second.id].sort());
+    expect(await at('One Place')).toEqual([second.id]);
+  });
+
   it('all or nothing: every bad row comes back with its line, nothing is saved', async () => {
     const { token } = await setup();
     await seedUser(ctx.prisma, (await ctx.prisma.premises.findFirstOrThrow()).id, 'employee', { phone: '+919811100009' });
