@@ -97,14 +97,4 @@ describe('gate pass', () => {
     await http().get(`/visits/${w.visit.id}/gate-pass`).set('Authorization', `Bearer ${await tokenFor(ctx, otherGuard.id)}`).expect(404);
     await http().get('/gate-passes?from=2026-11-20&to=2026-11-20').set('Authorization', `Bearer ${await tokenFor(ctx, w.host.id)}`).expect(403);
   });
-
-  it('the gate guard can approve or reject a request', async () => {
-    const w = await world();
-    const pending = await seedVisit(ctx.prisma, { premisesId: w.site.id, hostId: w.host.id, status: 'PENDING_APPROVAL' });
-    const rejected = await seedVisit(ctx.prisma, { premisesId: w.site.id, hostId: w.host.id, status: 'PENDING_APPROVAL' });
-    await http().post(`/visits/${pending.id}/approve`).set(w.auth).send({}).expect(200);
-    await http().post(`/visits/${rejected.id}/reject`).set(w.auth).send({}).expect(200);
-    expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe('APPROVED');
-    expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: rejected.id } })).status).toBe('REJECTED');
-  });
 });

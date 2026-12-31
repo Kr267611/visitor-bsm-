@@ -16,11 +16,9 @@ Run on staging with real devices: a guard phone, a host phone, a visitor phone a
 
 - [ ] Returning visitor: details fill in as soon as the number is entered.
 - [ ] New visitor: no entry without OTP, photo, host and consent.
-- [ ] The host gets a push; approving updates the guard's screen immediately.
-- [ ] The guard sees the host's note.
-- [ ] After a rejection, no check-in button is shown.
-- [ ] No response: reminder at 90 seconds, backup person at 3 minutes, "Call the host" on the desk at 5 minutes.
-- [ ] Without the app, the host gets an SMS link and can approve on the web.
+- [ ] After "Let in" the visitor is inside at once; nobody has to approve.
+- [ ] The host gets a push that the visitor is here; without the app, an SMS.
+- [ ] The visitor appears under "Inside" on the desk without a refresh, with a chime.
 
 ## C. Check-out
 

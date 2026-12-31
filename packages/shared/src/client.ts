@@ -142,7 +142,6 @@ export interface PremisesSettings {
   premisesId: string;
   visitStart: string | null;
   visitEnd: string | null;
-  checkinOnApproval: boolean;
   /** QR check-in asks for an SMS OTP first. */
   verifyPhone: boolean;
   onlyCheckin: boolean;
@@ -268,10 +267,8 @@ export interface SelfCheckInInfo {
   premisesName: string;
   purposes: string[];
   needsLocation: boolean;
-  /** True: the visitor proves the phone with an SMS OTP first. False: the request goes straight to the gate. */
+  /** True: the visitor proves the phone with an SMS OTP first. False: the visitor fills in the form straight away. */
   verifyPhone: boolean;
-  /** False: visitors go straight in after the form, so they must choose who they came to meet. */
-  needsApproval: boolean;
   /** True: regular parties get a short form (party and mobile). Missing on an older server. */
   partyForm?: boolean;
   status: 'open' | 'closed' | 'unavailable';
@@ -298,7 +295,7 @@ export interface SelfCheckInRequest {
   company?: string;
   /** Category picked from the premises list. */
   purpose: string;
-  /** Optional: without a host the request goes to the reception desk. */
+  /** Who they came to meet. Needed on the form without OTP. */
   hostId?: string;
   /** Optional: a regular party picked from the list. Its name is saved as the company. */
   partyId?: string;
@@ -522,7 +519,6 @@ export function createApiClient(options: ApiClientOptions) {
     },
     me: {
       get: () => request<Profile>('GET', '/me'),
-      update: (body: { delegateId: string | null }) => request<Profile>('PATCH', '/me', { body }),
       changePassword: (body: { currentPassword?: string; newPassword: string }) =>
         request<void>('PUT', '/me/password', { body }),
     },
@@ -545,10 +541,6 @@ export function createApiClient(options: ApiClientOptions) {
       get: (id: string) => request<VisitDetail>('GET', `/visits/${id}`),
       cancel: (id: string) => request<{ id: string; status: VisitStatus }>('POST', `/visits/${id}/cancel`),
       resendInvite: (id: string) => request<void>('POST', `/visits/${id}/resend-invite`),
-      approve: (id: string, note?: string) =>
-        request<{ id: string; status: VisitStatus }>('POST', `/visits/${id}/approve`, { body: { note } }),
-      reject: (id: string, reason?: string) =>
-        request<{ id: string; status: VisitStatus }>('POST', `/visits/${id}/reject`, { body: { reason } }),
       checkIn: (id: string, body: { gateId: string; clientEventId: string }) =>
         request<GateResult>('POST', `/visits/${id}/check-in`, { body }),
       checkOut: (id: string, body: { gateId: string; clientEventId: string; itemsOut?: string }) =>

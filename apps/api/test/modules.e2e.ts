@@ -27,9 +27,9 @@ describe('module access per member', () => {
     const { site, token } = await setup();
     const guard = await seedUser(ctx.prisma, site.id, 'guard');
     const me = await http().get('/me').set(auth(token)).expect(200);
-    expect(me.body.modules).toEqual(['dashboard', 'approvals', 'desk', 'register', 'visitors', 'users', 'parties', 'premises', 'departments', 'devices']);
+    expect(me.body.modules).toEqual(['dashboard', 'desk', 'register', 'visitors', 'users', 'parties', 'premises', 'departments', 'devices']);
     const guardMe = await http().get('/me').set(auth(await tokenFor(ctx, guard.id))).expect(200);
-    expect(guardMe.body.modules).toEqual(['approvals', 'desk', 'register']);
+    expect(guardMe.body.modules).toEqual(['desk', 'register']);
   });
 
   it('an admin with only Users ticked can manage users and nothing else', async () => {
@@ -66,21 +66,19 @@ describe('module access per member', () => {
     expect(me.body.modules).toEqual(['dashboard']);
   });
 
-  it('approvals and gate are separate', async () => {
+  it('approvals are gone: an old tick for them is ignored, and nobody can approve or reject', async () => {
     const { site, gate } = await seedSite(ctx.prisma);
     const admin = await seedUser(ctx.prisma, site.id, 'admin');
-    const pending = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'PENDING_APPROVAL', type: 'WALKIN' });
-    const approved = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'APPROVED' });
+    const visit = await seedVisit(ctx.prisma, { premisesId: site.id, hostId: admin.id, status: 'APPROVED' });
+    const guard = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['approvals', 'desk'] });
+    const token = auth(await tokenFor(ctx, guard.id));
+    expect((await http().get('/me').set(token).expect(200)).body.modules).toEqual(['desk']);
+    for (const action of ['approve', 'reject']) await http().post(`/visits/${visit.id}/${action}`).set(token).send({}).expect(404);
+    await http().post(`/visits/${visit.id}/check-in`).set(token).send({ gateId: gate.id, clientEventId: randomUUID() }).expect(200);
 
-    const gateOnly = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['desk'] });
-    const gateToken = await tokenFor(ctx, gateOnly.id);
-    await http().post(`/visits/${pending.id}/approve`).set(auth(gateToken)).send({}).expect(403);
-
-    const approver = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['approvals'] });
-    const approverToken = await tokenFor(ctx, approver.id);
-    await http().post(`/visits/${pending.id}/approve`).set(auth(approverToken)).send({}).expect(200);
-    await http().post(`/visits/${approved.id}/check-in`).set(auth(approverToken)).send({ gateId: gate.id, clientEventId: randomUUID() }).expect(403);
-    await http().post(`/visits/${approved.id}/check-in`).set(auth(gateToken)).send({ gateId: gate.id, clientEventId: randomUUID() }).expect(200);
+    // Someone whose only old tick was approvals gets nothing, not the role's starting ticks.
+    const only = await seedUser(ctx.prisma, site.id, 'guard', { modules: ['approvals'] });
+    expect((await http().get('/me').set(auth(await tokenFor(ctx, only.id))).expect(200)).body.modules).toEqual([]);
   });
 
   it('gate register alone', async () => {

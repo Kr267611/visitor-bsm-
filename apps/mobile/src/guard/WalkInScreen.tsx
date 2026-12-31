@@ -1,21 +1,22 @@
 import { normalizeIndianPhone } from '@visitor/shared';
 import { useQuery } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { errorMessage, useApi } from '../api';
 import { Button, ErrorText, Field, Muted, Screen, themed, Title } from '../ui/kit';
 import { capturePhoto } from './capturePhoto';
 import { useGate } from './useGate';
-import { WaitingForHost } from './WaitingForHost';
 
 const RESEND_DELAY_MS = 30_000;
 
 export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayMs?: number }) {
   const styles = useStyles();
   const api = useApi();
+  const router = useRouter();
   const { gate } = useGate();
-  const [step, setStep] = useState<'phone' | 'form' | 'wait'>('phone');
+  const [step, setStep] = useState<'phone' | 'form' | 'done'>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [name, setName] = useState('');
@@ -26,7 +27,6 @@ export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayM
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
-  const [visitId, setVisitId] = useState<string | null>(null);
   const [canResend, setCanResend] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayM
         const file = { uri: photoUri, name: 'photo.jpg', type: 'image/jpeg' };
         uploadedKey.current = (await api.uploads.uploadPhoto(file)).key;
       }
-      const res = await api.gate.walkIn({
+      await api.gate.walkIn({
         phone,
         otp,
         name: name.trim(),
@@ -123,8 +123,7 @@ export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayM
         consent,
         clientEventId: eventId.current,
       });
-      setVisitId(res.visitId);
-      setStep('wait');
+      setStep('done');
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -132,10 +131,13 @@ export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayM
     }
   }
 
-  if (step === 'wait' && visitId && gate) {
+  // A walk-in goes straight in; there is nothing to wait for.
+  if (step === 'done') {
     return (
       <Screen>
-        <WaitingForHost visitId={visitId} gateId={gate.id} />
+        <Title>{name.trim()} is inside</Title>
+        <Muted>{host?.name} has been told they are here.</Muted>
+        <Button title="Back" kind="plain" onPress={() => router.back()} />
       </Screen>
     );
   }
@@ -207,7 +209,7 @@ export function WalkInScreen({ resendDelayMs = RESEND_DELAY_MS }: { resendDelayM
       </Pressable>
 
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Button title="Send to host" disabled={!canSubmit} busy={busy} onPress={() => void submit()} />
+      <Button title="Let in" disabled={!canSubmit} busy={busy} onPress={() => void submit()} />
     </ScrollView>
   );
 }

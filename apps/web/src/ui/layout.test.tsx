@@ -26,8 +26,8 @@ function server(over: Handlers = {}) {
       json(200, {
         inside: [summary('a')],
         expected: [summary('b'), summary('c')],
-        pending: [summary('d')],
-        needsCall: [{ ...summary('e'), hostPhone: 'x' }],
+        pending: [],
+        needsCall: [],
       }),
     'GET /gates': () => json(200, []),
     'GET /visits': () => json(200, []),
@@ -47,8 +47,8 @@ describe('side menu', () => {
 
   it('reception sees Gate desk, My visitors, and Parties under Admin', async () => {
     signIn(USERS.reception);
-    renderApp('/desk/pending', server());
-    await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' });
+    renderApp('/desk/inside', server());
+    await screen.findByRole('heading', { level: 1, name: 'Inside' });
     expect(groups()).toEqual(['Gate desk', 'My visitors', 'Admin']);
     expect(within(menu()).getByRole('link', { name: 'Parties' })).toBeInTheDocument();
     expect(within(menu()).queryByRole('link', { name: 'Users' })).toBeNull();
@@ -61,7 +61,6 @@ describe('side menu', () => {
     await screen.findByRole('heading', { level: 1, name: 'My visitors' });
     expect(groups()).toEqual(['My visitors']);
     expect(within(menu()).getByRole('link', { name: 'New invite' })).toHaveAttribute('href', '/my/invite');
-    expect(within(menu()).getByRole('link', { name: 'Backup person' })).toHaveAttribute('href', '/my/backup');
     expect(s.calls.some((c) => c.key === 'GET /dashboard/live')).toBe(false);
   });
 
@@ -91,11 +90,10 @@ describe('side menu', () => {
     expect(within(menu()).queryByRole('link', { name: 'Users' })).toBeNull();
   });
 
-  it('counts show next to each desk page, calls included in approvals', async () => {
+  it('counts show next to each desk page', async () => {
     signIn(USERS.reception);
     renderApp('/desk/inside', server());
-    expect(await within(menu()).findByRole('link', { name: 'Awaiting approval 2' })).toBeInTheDocument();
-    expect(within(menu()).getByRole('link', { name: 'Expected 2' })).toBeInTheDocument();
+    expect(await within(menu()).findByRole('link', { name: 'Expected 2' })).toBeInTheDocument();
     expect(within(menu()).getByRole('link', { name: 'Inside 1' })).toBeInTheDocument();
   });
 
@@ -136,18 +134,32 @@ describe('side menu', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('backup person has its own page, not on the list page', async () => {
-    signIn(USERS.employee);
-    renderApp('/my', server());
+  it('approvals are gone from the menu: no waiting list, no backup person', async () => {
+    signIn(USERS.admin);
+    renderApp('/my/backup', server());
+    // An old bookmark of the backup page opens the visitor list.
     await screen.findByRole('heading', { level: 1, name: 'My visitors' });
-    expect(screen.queryByLabelText('Search for a backup person')).not.toBeInTheDocument();
+    expect(within(menu()).getAllByRole('link').map((l) => l.textContent?.trim())).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/approv|backup/i)]),
+    );
+    expect(document.body).not.toHaveTextContent(/approv|backup/i);
   });
 
-  it('backup page opens from its route', async () => {
-    signIn(USERS.employee);
-    renderApp('/my/backup', server());
-    expect(await screen.findByLabelText('Search for a backup person')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Backup person' })).toBeInTheDocument();
+  it('whoever runs the gate can switch the sound for new visitors', async () => {
+    signIn(USERS.guard);
+    renderApp('/desk/inside', server());
+    const sound = await within(menu()).findByRole('button', { name: 'Sound for new visitors: on' });
+    await userEvent.setup().click(sound);
+    expect(within(menu()).getByRole('button', { name: 'Sound for new visitors: off' })).toBeInTheDocument();
+  });
+
+  it('without the gate there is no sound switch', async () => {
+    signIn(USERS.guard);
+    renderApp('/desk/register', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['register'], features: ['dashboard'] }), 'GET /gate-passes': () => json(200, []) }));
+    // The menu narrows once the profile has loaded.
+    await vi.waitFor(() => expect(within(menu()).queryByRole('link', { name: 'Scan pass' })).toBeNull());
+    expect(within(menu()).getByRole('link', { name: 'Gate register' })).toBeInTheDocument();
+    expect(within(menu()).queryByRole('button', { name: /Sound for new visitors/ })).toBeNull();
   });
 
   describe('business, premises and plan', () => {
@@ -167,14 +179,14 @@ describe('side menu', () => {
     it('shows business name and switches premises for every request', async () => {
       signIn(USERS.reception);
       const s = server({ 'GET /me': () => json(200, profile()) });
-      renderApp('/desk/pending', s);
+      renderApp('/desk/inside', s);
       expect(await within(menu().parentElement as HTMLElement).findByText('Acme Pvt Ltd')).toBeInTheDocument();
       const select = await screen.findByLabelText('Premises');
       expect(select).toHaveValue('p1');
       const before = s.calls.length;
       await userEvent.setup().selectOptions(select, 'p2');
       expect(localStorage.getItem('visitor.premises')).toBe('"p2"');
-      await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' });
+      await screen.findByRole('heading', { level: 1, name: 'Inside' });
       await vi.waitFor(() => {
         const later = s.calls.slice(before).find((c) => c.key === 'GET /dashboard/live');
         expect((later?.init.headers as Record<string, string>)['X-Premises-Id']).toBe('p2');

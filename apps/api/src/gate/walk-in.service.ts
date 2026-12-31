@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ApprovalTimerProcessor } from '../approvals/approval-timer.processor';
+import type { Visit, Visitor } from '@prisma/client';
 import { AuthUser } from '../auth/roles.decorator';
 import { OtpService } from '../auth/otp.service';
 import { ApiException } from '../common/api-exception';
@@ -8,6 +8,8 @@ import { isUniqueViolation, usedRequestId } from '../common/records';
 import { PlanLimits } from '../plans/plan-limits.service';
 import { TENANT_PRISMA, TenantPrismaClient } from '../tenancy/tenant-prisma';
 import { StorageService } from '../storage/storage.service';
+import { InvalidTransitionError } from '../visits/errors';
+import { inviteLink, newInviteToken } from '../visits/invite-tokens';
 import { VisitLifecycleService } from '../visits/visit-lifecycle.service';
 import { GateService } from './gate.service';
 
@@ -35,7 +37,6 @@ export class WalkInService {
     private readonly otp: OtpService,
     private readonly storage: StorageService,
     private readonly lifecycle: VisitLifecycleService,
-    private readonly timers: ApprovalTimerProcessor,
     private readonly gates: GateService,
     private readonly limits: PlanLimits,
   ) {}
@@ -61,9 +62,13 @@ export class WalkInService {
     // On retry return the same visit; do not ask for the OTP again.
     const earlier = await this.prisma.visitEvent.findUnique({
       where: { clientEventId: input.clientEventId },
-      include: { visit: true },
+      include: { visit: { include: { visitor: true } } },
     });
-    if (earlier) return this.view(earlier.visit);
+    if (earlier) {
+      const { visit } = earlier;
+      // Saved, but the first try broke off before the visitor was let in.
+      return this.view(visit.status === 'APPROVED' ? await this.letIn(user, visit, earlier.gateId) : visit);
+    }
 
     const gate = await this.gates.requireGate(user, input.gateId);
     await this.limits.assert(gate.businessId, 'visits');
@@ -108,6 +113,7 @@ export class WalkInService {
     });
 
     const now = new Date();
+    const { token, hash } = newInviteToken();
     const visit = await this.lifecycle
       .create({
         data: {
@@ -118,29 +124,50 @@ export class WalkInService {
           type: 'WALKIN',
           purpose: input.purpose,
           purposeNote: input.purposeNote || null,
-          status: 'PENDING_APPROVAL',
+          status: 'APPROVED',
           validFrom: now,
           validTo: new Date(now.getTime() + WALK_IN_WINDOW_MS),
+          inviteTokenHash: hash,
         },
         actorId: user.id,
         gateId: gate.id,
         deviceId: user.deviceId,
         clientEventId: input.clientEventId,
-        notify: [
-          {
-            channel: 'PUSH',
-            template: 'APPROVAL_REQUEST',
-            recipient: host.id,
-            vars: { visitorName: visitor.name, company: visitor.company ?? '-', purpose: input.purpose },
-          },
-        ],
+        notify: [{ channel: 'SMS', template: 'PASS_READY', recipient: phone, vars: { link: inviteLink(token) } }],
       })
       .catch((error: unknown) => {
         // The id belonged to another business's event (our own would have been found above).
         throw isUniqueViolation(error) ? usedRequestId() : error;
       });
-    await this.timers.schedule(visit.id);
-    return this.view(visit);
+    return this.view(await this.letIn(user, { ...visit, visitor }, gate.id));
+  }
+
+  /** Nobody has to approve: the guard is with the visitor, so they go in and the host is told. */
+  private async letIn(user: AuthUser, visit: Visit & { visitor: Visitor }, gateId: string | null): Promise<Visit> {
+    try {
+      return await this.lifecycle.apply({
+        visitId: visit.id,
+        action: 'CHECK_IN',
+        actorId: user.id,
+        gateId: gateId ?? undefined,
+        deviceId: user.deviceId,
+        patch: { checkedInAt: new Date(), inGateId: gateId },
+        notify: visit.hostId
+          ? [
+              {
+                channel: 'PUSH',
+                template: 'VISITOR_WAITING',
+                recipient: visit.hostId,
+                vars: { visitorName: visit.visitor.name, company: visit.visitor.company ?? '-', purpose: visit.purpose },
+              },
+            ]
+          : [],
+      });
+    } catch (error) {
+      // A retry got there first: the visitor is already in.
+      if (error instanceof InvalidTransitionError) return this.prisma.visit.findUniqueOrThrow({ where: { id: visit.id } });
+      throw error;
+    }
   }
 
   private async resolvePhoto(user: AuthUser, key: string | undefined, existing: string | null): Promise<string> {

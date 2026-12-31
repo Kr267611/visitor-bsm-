@@ -29,6 +29,7 @@ export interface VisitSummary {
 export interface LiveDashboard {
   inside: VisitSummary[];
   expected: VisitSummary[];
+  /** Always empty now: nobody approves visitors. Gate screens opened before that still read these two lists. */
   pending: VisitSummary[];
   needsCall: (VisitSummary & { hostPhone: string | null })[];
 }
@@ -73,13 +74,14 @@ export interface DashboardStats {
   visits: StatCount;
   /** Invites sent by hosts before the visit. */
   invites: StatCount;
-  /** Walk-in and QR check-in requests. */
+  /** Walk-in and QR check-ins. */
   walkIns: StatCount;
-  /** Requests that were rejected. */
+  /** Requests rejected back when visitors needed approval. Read by dashboards opened before that ended. */
   rejected: StatCount;
   /** Different people who have visited. */
   totalVisitors: number;
   insideNow: number;
+  /** Always 0 now, for the same reason. */
   waitingNow: number;
   /** Visits per host in the chosen period, most first. Null host is the reception desk. */
   hostWise: { name: string; count: number }[];
@@ -87,7 +89,7 @@ export interface DashboardStats {
   /** Visits per month of `year`, January first. */
   monthWise: number[];
   year: number;
-  /** Today's visits: arrivals and requests. */
+  /** Today's visits: arrivals and invites. */
   todayVisits: VisitSummary[];
 }
 

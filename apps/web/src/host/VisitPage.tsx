@@ -13,13 +13,13 @@ const WHEN = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 });
 
-export function ApprovalPage() {
+/** One visit of this person's: the details, and resend link or cancel before the visitor comes. */
+export function VisitPage() {
   const { id = '' } = useParams();
   const api = useApi();
   const queryClient = useQueryClient();
   const key = ['visit', id];
   const visit = useQuery({ queryKey: key, queryFn: () => api.visits.get(id) });
-  const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export function ApprovalPage() {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
-      // Refresh even on error: someone else may have decided first.
+      // Refresh even on error: someone else may have changed it first.
       await queryClient.invalidateQueries({ queryKey: key });
       await queryClient.invalidateQueries({ queryKey: ['visits'] });
     }
@@ -52,9 +52,7 @@ export function ApprovalPage() {
   }
 
   const v = visit.data;
-  const pending = v.status === 'PENDING_APPROVAL';
   const open = v.status === 'INVITED' || v.status === 'APPROVED';
-  const trimmed = note.trim() || undefined;
 
   return (
     <>
@@ -86,23 +84,6 @@ export function ApprovalPage() {
         </dl>
         {v.decisionNote && <p>Note: {v.decisionNote}</p>}
         {v.deliveryFailed && <p className="notice">The SMS could not be delivered. Use "Resend link" or call the visitor.</p>}
-
-        {pending && (
-          <>
-            <div className="stack">
-              <label htmlFor="decision-note">Note for the guard</label>
-              <input id="decision-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
-            <div className="row">
-              <button type="button" className="primary" disabled={busy} onClick={() => void act(() => api.visits.approve(id, trimmed))}>
-                Approve
-              </button>
-              <button type="button" className="danger" disabled={busy} onClick={() => void act(() => api.visits.reject(id, trimmed))}>
-                Reject
-              </button>
-            </div>
-          </>
-        )}
 
         {open && (
           <div className="row">

@@ -130,65 +130,29 @@ describe('host screens', () => {
     });
   });
 
-  describe('approval page', () => {
-    const pending = (over: object = {}) => detail({ status: 'PENDING_APPROVAL', type: 'WALKIN', ...over });
-
-    it('approval page approve works with note', async () => {
-      const s = server({
-        'GET /visits/v1': () => json(200, pending()),
-        'POST /visits/v1/approve': () => {
-          s.handlers['GET /visits/v1'] = () => json(200, pending({ status: 'APPROVED' }));
-          return json(200, { id: 'v1', status: 'APPROVED' });
-        },
-      });
-      renderApp('/my/visits/v1', s);
-      const user = userEvent.setup();
-      await user.type(await screen.findByLabelText('Note for the guard'), '10 minute baithao');
-      await user.click(screen.getByRole('button', { name: 'Approve' }));
-      expect(await screen.findByText('Approved')).toBeInTheDocument();
-      expect(s.calls.find((c) => c.key === 'POST /visits/v1/approve')!.body).toEqual({ note: '10 minute baithao' });
+  describe('visit details', () => {
+    it('shows the visit and its status; there is nothing to approve', async () => {
+      renderApp('/my/visits/v1', server({ 'GET /visits/v1': () => json(200, detail({ status: 'CHECKED_IN', type: 'SELF' })) }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Rahul Verma' })).toBeInTheDocument();
+      expect(screen.getByText(STATUS_LABEL.CHECKED_IN)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /approve|reject/i })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Note for the guard')).not.toBeInTheDocument();
     });
 
-    it('reject works with reason', async () => {
-      const s = server({
-        'GET /visits/v1': () => json(200, pending()),
-        'POST /visits/v1/reject': () => json(200, { id: 'v1', status: 'REJECTED' }),
-      });
-      renderApp('/my/visits/v1', s);
-      const user = userEvent.setup();
-      await user.type(await screen.findByLabelText('Note for the guard'), 'Not today');
-      await user.click(screen.getByRole('button', { name: 'Reject' }));
-      await waitFor(() =>
-        expect(s.calls.find((c) => c.key === 'POST /visits/v1/reject')?.body).toEqual({ reason: 'Not today' }),
-      );
+    it('a visitor who filled in the invite shows as having a pass, not as approved', async () => {
+      renderApp('/my/visits/v1', server({ 'GET /visits/v1': () => json(200, detail({ status: 'APPROVED' })) }));
+      expect(await screen.findByText('Pass ready')).toBeInTheDocument();
     });
 
-    it('already decided visit shows the current status, no buttons', async () => {
-      renderApp('/my/visits/v1', server({ 'GET /visits/v1': () => json(200, pending({ status: 'REJECTED', decisionNote: 'Not today' })) }));
+    it('an old rejected visit still shows its status and note', async () => {
+      renderApp('/my/visits/v1', server({ 'GET /visits/v1': () => json(200, detail({ status: 'REJECTED', decisionNote: 'Not today' })) }));
       expect(await screen.findByText('Rejected')).toBeInTheDocument();
       expect(screen.getByText(/Not today/)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     });
 
-    it('someone else decided first: shows the conflict and refreshes', async () => {
-      const s = server({
-        'GET /visits/v1': () => json(200, pending()),
-        'POST /visits/v1/approve': () => {
-          s.handlers['GET /visits/v1'] = () => json(200, pending({ status: 'REJECTED' }));
-          return json(409, { error: 'INVALID_TRANSITION', message: 'This visit is REJECTED; this action is not allowed.', status: 'REJECTED' });
-        },
-      });
-      renderApp('/my/visits/v1', s);
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Approve' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('REJECTED');
-      expect(await screen.findByText('Rejected')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument());
-    });
-
-    it('SMS link while logged out returns here after login', async () => {
+    it('a link opened while logged out returns here after login', async () => {
       localStorage.clear();
       const s = server({
-        'GET /visits/v1': () => json(200, pending()),
         'POST /auth/otp/request': () => json(204),
         'POST /auth/otp/verify': () =>
           json(200, { accessToken: 'a', refreshToken: 'r', deviceId: 'd', user: USERS.employee }),
@@ -200,7 +164,7 @@ describe('host screens', () => {
       await user.click(screen.getByRole('button', { name: 'Send OTP' }));
       await user.type(await screen.findByLabelText('OTP'), '123456');
       await user.click(screen.getByRole('button', { name: 'Sign in' }));
-      expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Rahul Verma' })).toBeInTheDocument();
     });
 
     it('failed SMS is shown to the host', async () => {
@@ -240,34 +204,6 @@ describe('host screens', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Resend link' }));
       expect(await screen.findByText(/New link sent/)).toBeInTheDocument();
-    });
-  });
-
-  describe('delegate', () => {
-    it('delegate can be set and cleared', async () => {
-      const s = server({
-        'GET /users/hosts': () => json(200, [{ id: 'u2', name: 'Ravi Kumar', department: 'Finance' }]),
-        'PATCH /me': ({ body }) =>
-          json(200, { delegateId: body.delegateId, delegateName: body.delegateId ? 'Ravi Kumar' : null }),
-      });
-      renderApp('/my/backup', s);
-      const user = userEvent.setup();
-      await user.type(await screen.findByLabelText('Search for a backup person'), 'ravi');
-      await user.click(await screen.findByRole('button', { name: /Ravi Kumar/ }));
-      expect(await screen.findByText(/Current backup: Ravi Kumar/)).toBeInTheDocument();
-      expect(s.calls.find((c) => c.key === 'PATCH /me')!.body).toEqual({ delegateId: 'u2' });
-      await user.click(screen.getByRole('button', { name: 'Remove backup' }));
-      await waitFor(() => expect(screen.queryByText(/Current backup/)).not.toBeInTheDocument());
-    });
-
-    it('does not offer self as backup', async () => {
-      const s = server({
-        'GET /users/hosts': () => json(200, [{ id: USERS.employee.id, name: 'Anita', department: null }]),
-      });
-      renderApp('/my/backup', s);
-      await userEvent.setup().type(await screen.findByLabelText('Search for a backup person'), 'an');
-      await waitFor(() => expect(s.calls.some((c) => c.key === 'GET /users/hosts')).toBe(true));
-      expect(screen.queryByRole('button', { name: /Anita/ })).not.toBeInTheDocument();
     });
   });
 });

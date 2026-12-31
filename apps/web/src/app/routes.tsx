@@ -17,10 +17,9 @@ import { DashboardPage } from '../desk/DashboardPage';
 import { DeskPage } from '../desk/DeskPage';
 import { GatePassPage } from '../desk/GatePassPage';
 import { RegisterPage } from '../desk/RegisterPage';
-import { ApprovalPage } from '../host/ApprovalPage';
-import { DelegateSetting } from '../host/DelegateSetting';
 import { InviteForm } from '../host/InviteForm';
 import { MyVisitsPage } from '../host/MyVisitsPage';
+import { VisitPage } from '../host/VisitPage';
 import { Layout } from '../ui/Layout';
 import { InvitePage } from '../visitor/InvitePage';
 import { PrivacyPage } from '../visitor/PrivacyPage';
@@ -62,8 +61,7 @@ function Home() {
 function DeskHome() {
   const { modules, ready } = useModules();
   if (!ready) return null;
-  if (modules.includes('approvals')) return <Navigate to="pending" replace />;
-  if (modules.includes('desk')) return <Navigate to="expected" replace />;
+  if (modules.includes('desk')) return <Navigate to="inside" replace />;
   if (modules.includes('register')) return <Navigate to="register" replace />;
   return <Navigate to="/" replace />;
 }
@@ -112,9 +110,8 @@ export function AppRoutes() {
         </Route>
         <Route path="/desk">
           <Route index element={<DeskHome />} />
-          <Route element={<Allow module="approvals" />}>
-            <Route path="pending" element={<DeskPage key="pending" section="pending" />} />
-          </Route>
+          {/* Old bookmark: visitors no longer wait for approval. */}
+          <Route path="pending" element={<Navigate to="/desk" replace />} />
           <Route element={<Allow module="desk" />}>
             <Route path="expected" element={<DeskPage key="expected" section="expected" />} />
             <Route path="inside" element={<DeskPage key="inside" section="inside" />} />
@@ -137,8 +134,9 @@ export function AppRoutes() {
         <Route path="/my" element={<Allow module="visitors" />}>
           <Route index element={<MyVisitsPage />} />
           <Route path="invite" element={<InviteForm />} />
-          <Route path="backup" element={<DelegateSetting />} />
-          <Route path="visits/:id" element={<ApprovalPage />} />
+          <Route path="visits/:id" element={<VisitPage />} />
+          {/* Old bookmark: a backup person was only for approvals. */}
+          <Route path="backup" element={<Navigate to="/my" replace />} />
         </Route>
         <Route path="/admin/devices" element={<Allow module="devices" />}>
           <Route index element={<DevicesPanel />} />

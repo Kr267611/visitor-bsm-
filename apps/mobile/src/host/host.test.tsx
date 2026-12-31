@@ -31,22 +31,20 @@ const detail = (over: object = {}) => ({
   receptionCallRequestedAt: null,
   ...over,
 });
-const pending = (over: object = {}) => detail({ status: 'PENDING_APPROVAL', type: 'WALKIN', ...over });
 
 function server(over: Handlers = {}) {
   return fakeServer({
     'GET /visits': () => json(200, [summary()]),
     'GET /visits/v1': () => json(200, detail()),
-    'GET /me': () => json(200, { id: 'u-emp', delegateId: null, delegateName: null }),
     ...over,
   });
 }
 
 describe('routeForNotification', () => {
-  it.each(['APPROVAL_REQUEST', 'APPROVAL_REMINDER', 'VISITOR_ARRIVED', 'VISITOR_WAITING'])('%s opens the visit', (template) => {
+  it.each(['VISITOR_ARRIVED', 'VISITOR_WAITING'])('%s opens the visit', (template) => {
     expect(routeForNotification({ visitId: 'v1', template })).toBe('/(host)/visits/v1');
   });
-  it.each([[{}], [{ visitId: '', template: 'VISITOR_ARRIVED' }], [undefined]])('unknown %j returns home', (data) => {
+  it.each([[{}], [{ visitId: '', template: 'VISITOR_ARRIVED' }], [{ visitId: 'v1', template: 'APPROVAL_REQUEST' }], [undefined]])('unknown %j returns home', (data) => {
     expect(routeForNotification(data as never)).toBe('/(host)');
   });
   it('odd visit id cannot change the route', () => {
@@ -71,52 +69,17 @@ describe('host screens', () => {
     expect(await screen.findByText(/No visitors yet/)).toBeTruthy();
   });
 
-  it('approve from visit screen updates status', async () => {
-    const s = server({
-      'GET /visits/v1': () => json(200, pending()),
-      'POST /visits/v1/approve': () => {
-        s.handlers['GET /visits/v1'] = () => json(200, pending({ status: 'APPROVED' }));
-        return json(200, { id: 'v1', status: 'APPROVED' });
-      },
-    });
-    await renderScreen(<VisitScreen />, s);
-    await fireEvent.changeText(await screen.findByLabelText('Note for the guard'), 'Please wait 10 minutes');
-    await fireEvent.press(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('APPROVED')).toBeTruthy();
-    expect(s.calls.find((c) => c.key === 'POST /visits/v1/approve')!.body).toEqual({ note: 'Please wait 10 minutes' });
+  it('a visit shows its status; there is nothing to approve', async () => {
+    await renderScreen(<VisitScreen />, server({ 'GET /visits/v1': () => json(200, detail({ status: 'CHECKED_IN', type: 'WALKIN' })) }));
+    expect(await screen.findByText('Checked in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /approve|reject/i })).toBeNull();
+    expect(screen.queryByLabelText('Note for the guard')).toBeNull();
   });
 
-  it('reject sends reason', async () => {
-    const s = server({
-      'GET /visits/v1': () => json(200, pending()),
-      'POST /visits/v1/reject': () => json(200, { id: 'v1', status: 'REJECTED' }),
-    });
-    await renderScreen(<VisitScreen />, s);
-    await fireEvent.changeText(await screen.findByLabelText('Note for the guard'), 'Not today');
-    await fireEvent.press(screen.getByRole('button', { name: 'Reject' }));
-    await waitFor(() => expect(s.calls.find((c) => c.key === 'POST /visits/v1/reject')?.body).toEqual({ reason: 'Not today' }));
-  });
-
-  it('already decided shows status, no buttons', async () => {
-    await renderScreen(<VisitScreen />, server({ 'GET /visits/v1': () => json(200, pending({ status: 'REJECTED', decisionNote: 'Not today' })) }));
-    expect(await screen.findByText('REJECTED')).toBeTruthy();
+  it('an old rejected visit still shows its status and note', async () => {
+    await renderScreen(<VisitScreen />, server({ 'GET /visits/v1': () => json(200, detail({ status: 'REJECTED', decisionNote: 'Not today' })) }));
+    expect(await screen.findByText('Rejected')).toBeTruthy();
     expect(screen.getByText(/Not today/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-  });
-
-  it('second approver conflict shows current status from server', async () => {
-    const s = server({
-      'GET /visits/v1': () => json(200, pending()),
-      'POST /visits/v1/approve': () => {
-        s.handlers['GET /visits/v1'] = () => json(200, pending({ status: 'REJECTED' }));
-        return json(409, { error: 'INVALID_TRANSITION', message: 'This visit is REJECTED; this action is not allowed.', status: 'REJECTED' });
-      },
-    });
-    await renderScreen(<VisitScreen />, s);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText(/This visit is REJECTED/)).toBeTruthy();
-    expect(await screen.findByText('REJECTED')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull());
   });
 
   it('failed SMS is shown to the host', async () => {
@@ -184,16 +147,11 @@ describe('host screens', () => {
   });
 
   describe('settings', () => {
-    it('delegate can be set from settings', async () => {
-      const s = server({
-        'GET /users/hosts': () => json(200, [{ id: 'u2', name: 'Ravi Kumar', department: null }]),
-        'PATCH /me': ({ body }) => json(200, { delegateId: body.delegateId, delegateName: body.delegateId ? 'Ravi Kumar' : null }),
-      });
-      await renderScreen(<SettingsScreen />, s);
-      await fireEvent.changeText(await screen.findByLabelText('Search for a backup person'), 'ravi');
-      await fireEvent.press(await screen.findByRole('button', { name: 'Ravi Kumar' }));
-      expect(await screen.findByText(/Current backup: Ravi Kumar/)).toBeTruthy();
-      expect(s.calls.find((c) => c.key === 'PATCH /me')!.body).toEqual({ delegateId: 'u2' });
+    it('has no backup person: nobody approves visits any more', async () => {
+      await renderScreen(<SettingsScreen />, server());
+      expect(await screen.findByRole('button', { name: 'Log out' })).toBeTruthy();
+      expect(screen.queryByText(/approv|backup/i)).toBeNull();
+      expect(screen.queryByLabelText('Search for a backup person')).toBeNull();
     });
 
     it('logout is available', async () => {

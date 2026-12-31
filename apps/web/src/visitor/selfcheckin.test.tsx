@@ -29,22 +29,24 @@ function server(over: Handlers = {}) {
     [`POST ${BASE}/otp`]: () => json(204),
     [`POST ${BASE}/verify`]: () => json(200, session()),
     [`POST ${BASE}/photo`]: () => json(201, { key: 'self/p/s/x.jpg' }),
-    [`POST ${BASE}/check-in`]: () => json(201, { status: 'PENDING_APPROVAL', token: 'tok-9', existing: false }),
+    [`POST ${BASE}/check-in`]: () => json(201, { status: 'CHECKED_IN', token: 'tok-9', existing: false }),
     'GET /public/invites/tok-9': () =>
       json(200, {
-        status: 'PENDING_APPROVAL',
+        status: 'CHECKED_IN',
         visitorName: 'Rahul Verma',
         hostName: 'Anita Singh',
         siteName: 'Head Office',
         validFrom: '2026-11-18T04:30:00.000Z',
         validTo: '2026-11-18T08:30:00.000Z',
-        pass: null,
+        pass: 'v1.payload.sig',
       }),
     ...over,
   });
 }
 
 type User = ReturnType<typeof userEvent.setup>;
+
+const pass = () => screen.findByRole('img', { name: 'Visitor pass QR code' });
 
 /** Fills the whole form; the OTP comes after it. */
 async function fillForm(user: User, about = 'Interview for the weaving master post') {
@@ -61,7 +63,7 @@ async function fillAndVerify(user: User) {
   await fillForm(user);
   await user.click(screen.getByRole('button', { name: 'Send OTP' }));
   await user.type(await screen.findByLabelText('OTP'), '123456');
-  await user.click(screen.getByRole('button', { name: 'Verify and send request' }));
+  await user.click(screen.getByRole('button', { name: 'Verify and go in' }));
 }
 
 describe('QR self check-in page', () => {
@@ -71,7 +73,7 @@ describe('QR self check-in page', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('form first, then OTP, then the request goes to the desk', async () => {
+  it('form first, then OTP, then the visitor is in and sees the pass', async () => {
     const s = server();
     renderApp('/p/acme/head-office', s);
     const user = userEvent.setup();
@@ -88,9 +90,9 @@ describe('QR self check-in page', () => {
 
     expect(s.calls.find((c) => c.key === `POST ${BASE}/otp`)!.body).toEqual({ phone: '+919876543210' });
     await user.type(await screen.findByLabelText('OTP'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Verify and send request' }));
+    await user.click(screen.getByRole('button', { name: 'Verify and go in' }));
 
-    expect(await screen.findByText(/Waiting for approval/)).toBeInTheDocument();
+    expect(await pass()).toBeInTheDocument();
     const body = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!;
     expect(body.body).toEqual({
       name: 'Rahul Verma',
@@ -136,7 +138,7 @@ describe('QR self check-in page', () => {
       [`POST ${BASE}/check-in`]: () =>
         fail
           ? json(422, { error: 'VALIDATION_FAILED', message: 'Please write the purpose of your visit.' })
-          : json(201, { status: 'PENDING_APPROVAL', token: 'tok-9', existing: false }),
+          : json(201, { status: 'CHECKED_IN', token: 'tok-9', existing: false }),
     });
     renderApp('/p/acme/head-office', s);
     const user = userEvent.setup();
@@ -145,8 +147,8 @@ describe('QR self check-in page', () => {
     await user.click(screen.getByRole('button', { name: 'Edit my details' }));
     expect(screen.getByLabelText('Your name')).toHaveValue('Rahul Verma');
     fail = false;
-    await user.click(screen.getByRole('button', { name: 'Send request' }));
-    expect(await screen.findByText(/Waiting for approval/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Go in' }));
+    expect(await pass()).toBeInTheDocument();
     expect(s.calls.filter((c) => c.key === `POST ${BASE}/verify`)).toHaveLength(1);
     expect(s.calls.filter((c) => c.key === `POST ${BASE}/photo`)).toHaveLength(1);
   });
@@ -164,10 +166,10 @@ describe('QR self check-in page', () => {
     expect(s.calls.some((c) => c.key === `POST ${BASE}/check-out`)).toBe(false);
   });
 
-  it('an open visit goes straight to its status page', async () => {
-    renderApp('/p/acme/head-office', server({ [`POST ${BASE}/verify`]: () => json(200, session({ activeVisit: { status: 'PENDING_APPROVAL', token: 'tok-9' } })) }));
+  it('an open visit goes straight to its pass', async () => {
+    renderApp('/p/acme/head-office', server({ [`POST ${BASE}/verify`]: () => json(200, session({ activeVisit: { status: 'APPROVED', token: 'tok-9' } })) }));
     await fillAndVerify(userEvent.setup());
-    expect(await screen.findByText(/Waiting for approval/)).toBeInTheDocument();
+    expect(await pass()).toBeInTheDocument();
   });
 
   it('geofenced premises sends the browser location; denied location shows how to fix it', async () => {
@@ -190,8 +192,8 @@ describe('QR self check-in page', () => {
     expect(s.calls.some((c) => c.key === `POST ${BASE}/verify`)).toBe(false);
     allow = true;
     await user.type(screen.getByLabelText('OTP'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Verify and send request' }));
-    await screen.findByText(/Waiting for approval/);
+    await user.click(screen.getByRole('button', { name: 'Verify and go in' }));
+    await pass();
     expect(s.calls.find((c) => c.key === `POST ${BASE}/verify`)!.body.location).toEqual({ lat: 21.17, lng: 72.83, accuracy: 20 });
   });
 
@@ -220,26 +222,6 @@ describe('QR self check-in page', () => {
     renderApp('/p/acme/nope', fakeServer());
     expect(await screen.findByRole('heading', { name: 'This check-in link is not valid' })).toBeInTheDocument();
   });
-
-  it('waiting screen refreshes until the host decides', async () => {
-    let status = 'PENDING_APPROVAL';
-    const s = server({
-      'GET /public/invites/tok-9': () =>
-        json(200, {
-          status,
-          visitorName: 'Rahul Verma',
-          hostName: 'Anita Singh',
-          siteName: 'Head Office',
-          validFrom: '2026-11-18T04:30:00.000Z',
-          validTo: '2026-11-18T08:30:00.000Z',
-          pass: status === 'APPROVED' ? 'v1.payload.sig' : null,
-        }),
-    });
-    renderApp('/v/tok-9', s);
-    await screen.findByText(/Waiting for approval/);
-    status = 'APPROVED';
-    await waitFor(() => expect(screen.getByRole('img', { name: 'Visitor pass QR code' })).toBeInTheDocument(), { timeout: 6000 });
-  }, 10_000);
 });
 
 describe('QR self check-in without OTP', () => {
@@ -253,88 +235,72 @@ describe('QR self check-in without OTP', () => {
     server({
       [`GET ${BASE}`]: () => json(200, info({ verifyPhone: false })),
       [`POST ${BASE}/start`]: () => json(200, { sessionToken: 'sess-u' }),
+      [`GET ${BASE}/hosts`]: ({ url }) =>
+        json(200, url.searchParams.get('q') === 'ani' ? [{ id: 'h1', name: 'Anita Singh', department: 'MIS', designation: 'Manager' }] : []),
       ...over,
     });
 
-  it('Send request goes straight to the gate: no OTP step', async () => {
+  async function pickHost(user: User) {
+    await user.type(screen.getByLabelText('Who are you here to meet?'), 'ani');
+    await user.click(await screen.findByRole('button', { name: /Anita Singh/ }));
+  }
+
+  it('Go in needs no OTP and no approval: the visitor picks who they came to meet and gets the pass', async () => {
     const s = noOtp();
     renderApp('/p/acme/head-office', s);
     const user = userEvent.setup();
-    expect(await screen.findByText(/security guard at the gate will approve/)).toBeInTheDocument();
+    expect(await screen.findByText(/the person you came to meet is told/)).toBeInTheDocument();
     await fillForm(user);
-    await user.click(screen.getByRole('button', { name: 'Send request' }));
+    await pickHost(user);
+    expect(screen.getByText('Meeting: Anita Singh')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/approv|request/i);
+    await user.click(screen.getByRole('button', { name: 'Go in' }));
 
-    expect(await screen.findByText(/Waiting for approval/)).toBeInTheDocument();
+    expect(await pass()).toBeInTheDocument();
     expect(s.calls.some((c) => c.key === `POST ${BASE}/otp`)).toBe(false);
-    expect(s.calls.find((c) => c.key === `POST ${BASE}/start`)!.body).toEqual({ phone: '+919876543210' });
+    // One session: started for the search, reused for the check-in.
+    expect(s.calls.filter((c) => c.key === `POST ${BASE}/start`).map((c) => c.body)).toEqual([{ phone: '+919876543210' }]);
+    expect((s.calls.find((c) => c.key === `GET ${BASE}/hosts`)!.init.headers as Record<string, string>)['x-checkin-session']).toBe('sess-u');
     const checkIn = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!;
     expect((checkIn.init.headers as Record<string, string>)['x-checkin-session']).toBe('sess-u');
-    expect(checkIn.body).toMatchObject({ purpose: 'Interview', purposeNote: 'Interview for the weaving master post', photoKey: 'self/p/s/x.jpg' });
+    expect(checkIn.body).toMatchObject({ hostId: 'h1', purpose: 'Interview', purposeNote: 'Interview for the weaving master post', photoKey: 'self/p/s/x.jpg' });
   });
 
-  describe('premises that lets visitors straight in', () => {
-    const walkIn = (over: Handlers = {}) =>
-      noOtp({
-        [`GET ${BASE}`]: () => json(200, info({ verifyPhone: false, needsApproval: false })),
-        [`GET ${BASE}/hosts`]: ({ url }) =>
-          json(200, url.searchParams.get('q') === 'ani' ? [{ id: 'h1', name: 'Anita Singh', department: 'MIS', designation: 'Manager' }] : []),
-        [`POST ${BASE}/check-in`]: () => json(201, { status: 'CHECKED_IN', token: 'tok-9', existing: false }),
-        ...over,
-      });
-
-    it('the visitor picks who they came to meet, and the request names them', async () => {
-      const s = walkIn();
-      renderApp('/p/acme/head-office', s);
-      const user = userEvent.setup();
-      expect(await screen.findByText(/you can go in and wait/)).toBeInTheDocument();
-      await fillForm(user);
-      await user.type(screen.getByLabelText('Who are you here to meet?'), 'ani');
-      await user.click(await screen.findByRole('button', { name: /Anita Singh/ }));
-      expect(screen.getByText('Meeting: Anita Singh')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Send request' }));
-
-      await waitFor(() => expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(true));
-      expect(s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!.body).toMatchObject({ hostId: 'h1' });
-      // One session: started for the search, reused for the request.
-      expect(s.calls.filter((c) => c.key === `POST ${BASE}/start`)).toHaveLength(1);
-      expect((s.calls.find((c) => c.key === `GET ${BASE}/hosts`)!.init.headers as Record<string, string>)['x-checkin-session']).toBe('sess-u');
-    });
-
-    it('the request cannot be sent until someone is chosen', async () => {
-      const s = walkIn();
-      renderApp('/p/acme/head-office', s);
-      const user = userEvent.setup();
-      await fillForm(user);
-      expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
-      expect(screen.getByText('Choose who you came to meet.')).toBeInTheDocument();
-      expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(false);
-    });
-
-    it('searching before typing a mobile number asks for it first', async () => {
-      const s = walkIn();
-      renderApp('/p/acme/head-office', s);
-      const user = userEvent.setup();
-      await user.type(await screen.findByLabelText('Who are you here to meet?'), 'ani');
-      expect(await screen.findByRole('alert')).toHaveTextContent('Enter your mobile number first');
-      expect(s.calls.some((c) => c.key === `POST ${BASE}/start`)).toBe(false);
-    });
+  it('the form cannot be sent until someone is chosen', async () => {
+    const s = noOtp();
+    renderApp('/p/acme/head-office', s);
+    const user = userEvent.setup();
+    await fillForm(user);
+    expect(screen.getByRole('button', { name: 'Go in' })).toBeDisabled();
+    expect(screen.getByText('Choose who you came to meet.')).toBeInTheDocument();
+    expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(false);
   });
 
-  it('a number with an open request sees the message; the same phone can open its earlier request', async () => {
+  it('searching before typing a mobile number asks for it first', async () => {
+    const s = noOtp();
+    renderApp('/p/acme/head-office', s);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Who are you here to meet?'), 'ani');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter your mobile number first');
+    expect(s.calls.some((c) => c.key === `POST ${BASE}/start`)).toBe(false);
+  });
+
+  it('a number with an open visit sees the message; the same phone can open its earlier visit', async () => {
     const s = noOtp({
       [`POST ${BASE}/check-in`]: () =>
-        json(409, { error: 'REQUEST_OPEN', message: 'A request from this mobile number is already open here. Please speak to the security guard at the gate.' }),
+        json(409, { error: 'REQUEST_OPEN', message: 'A visit from this mobile number is already open here. Please speak to the security guard at the gate.' }),
     });
     const { unmount } = renderApp('/p/acme/head-office', s);
     const user = userEvent.setup();
     await fillForm(user);
-    await user.click(await screen.findByRole('button', { name: 'Send request' }));
+    await pickHost(user);
+    await user.click(screen.getByRole('button', { name: 'Go in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('already open here');
     unmount();
 
     localStorage.setItem('visitor.request.acme/head-office', 'tok-9');
     renderApp('/p/acme/head-office', noOtp());
-    expect(await screen.findByRole('link', { name: /You already sent a request from this phone/ })).toHaveAttribute('href', '/v/tok-9');
+    expect(await screen.findByRole('link', { name: /You already filled in this form on this phone/ })).toHaveAttribute('href', '/v/tok-9');
   });
 
   describe('regular party', () => {
@@ -346,7 +312,7 @@ describe('QR self check-in without OTP', () => {
       });
     const partySearches = (s: ReturnType<typeof withParties>) => s.calls.filter((c) => c.key === `GET ${BASE}/parties`);
 
-    it('the visitor types a party name or marka and picks it; Company hides and the request carries the party', async () => {
+    it('the visitor types a party name or marka and picks it; Company hides and the check-in carries the party', async () => {
       const s = withParties();
       renderApp('/p/acme/head-office', s);
       const user = userEvent.setup();
@@ -358,7 +324,8 @@ describe('QR self check-in without OTP', () => {
       expect(partySearches(s)).toHaveLength(1);
       expect(screen.getByText('Party: RAM TEXTILES (RAM TEX)')).toBeInTheDocument();
       expect(screen.queryByLabelText('Company or firm')).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Send request' }));
+      await pickHost(user);
+      await user.click(screen.getByRole('button', { name: 'Go in' }));
 
       await waitFor(() => expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(true));
       const body = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!.body;
@@ -376,7 +343,8 @@ describe('QR self check-in without OTP', () => {
       expect(screen.getByText('Party: Ramesh Silk')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Change party' }));
       expect(screen.getByLabelText('Company or firm')).toHaveValue('ABC Traders');
-      await user.click(screen.getByRole('button', { name: 'Send request' }));
+      await pickHost(user);
+      await user.click(screen.getByRole('button', { name: 'Go in' }));
 
       await waitFor(() => expect(s.calls.some((c) => c.key === `POST ${BASE}/check-in`)).toBe(true));
       const body = s.calls.find((c) => c.key === `POST ${BASE}/check-in`)!.body;

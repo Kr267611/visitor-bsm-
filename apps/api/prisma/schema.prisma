@@ -117,8 +117,9 @@ model PremisesSetting {
   businessId        String   @map("business_id") @db.Uuid
   visitStart        String?  @map("visit_start")
   visitEnd          String?  @map("visit_end")
+  /// No longer used: nobody approves visitors any more, they go straight in. Kept for the audit history.
   checkinOnApproval Boolean  @default(true) @map("checkin_on_approval")
-  /// QR check-in asks for an SMS OTP first. Off: the visitor sends the request straight away and the gate approves it.
+  /// QR check-in asks for an SMS OTP first. Off: the visitor fills in the form straight away.
   verifyPhone       Boolean  @default(false) @map("verify_phone")
   onlyCheckin       Boolean  @default(false) @map("only_checkin")
   autoCheckoutHrs   Int?     @map("auto_checkout_hrs")

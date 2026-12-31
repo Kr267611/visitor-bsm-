@@ -1,9 +1,10 @@
+import { VISIT_STATUS_LABEL } from '@visitor/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text } from 'react-native';
 import { errorMessage, useApi } from '../api';
-import { Button, ErrorText, Field, Muted, themed, Title } from '../ui/kit';
+import { Button, ErrorText, Muted, themed, Title } from '../ui/kit';
 
 const WHEN = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
@@ -22,7 +23,6 @@ export function VisitScreen() {
   const queryClient = useQueryClient();
   const key = ['visit', id];
   const visit = useQuery({ queryKey: key, queryFn: () => api.visits.get(id) });
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function VisitScreen() {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
-      // Refresh even on error: someone else may have decided first.
+      // Refresh even on error: someone else may have changed it first.
       await queryClient.invalidateQueries({ queryKey: key });
       await queryClient.invalidateQueries({ queryKey: ['visits'] });
     }
@@ -61,15 +61,13 @@ export function VisitScreen() {
   }
 
   const v = visit.data;
-  const pending = v.status === 'PENDING_APPROVAL';
   const open = v.status === 'INVITED' || v.status === 'APPROVED';
-  const trimmed = note.trim() || undefined;
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <Button title="‹ My visitors" label="Back to my visitors" kind="plain" onPress={() => router.navigate('/(host)')} />
       <Title>{v.visitorName}</Title>
-      <Text style={styles.status}>{v.status}</Text>
+      <Text style={styles.status}>{VISIT_STATUS_LABEL[v.status]}</Text>
       {v.photoUrl ? <Image accessibilityLabel="Visitor photo" source={{ uri: v.photoUrl }} style={styles.photo} /> : null}
       {v.company ? <Muted>{v.company}</Muted> : null}
       <Text style={styles.line}>Purpose: {v.purpose}</Text>
@@ -79,14 +77,6 @@ export function VisitScreen() {
       </Text>
       {v.decisionNote ? <Text style={styles.line}>Note: {v.decisionNote}</Text> : null}
       {v.deliveryFailed ? <ErrorText>The SMS could not be delivered. Use "Resend link" or call the visitor.</ErrorText> : null}
-
-      {pending ? (
-        <>
-          <Field label="Note for the guard" maxLength={200} value={note} onChangeText={setNote} />
-          <Button title="Approve" onPress={() => void act(() => api.visits.approve(id, trimmed))} busy={busy} />
-          <Button title="Reject" kind="danger" onPress={() => void act(() => api.visits.reject(id, trimmed))} busy={busy} />
-        </>
-      ) : null}
 
       {open ? (
         <>

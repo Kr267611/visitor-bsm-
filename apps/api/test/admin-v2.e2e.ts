@@ -23,7 +23,7 @@ describe('admin v2', () => {
     it('reads defaults and saves changes', async () => {
       const { site, token } = await adminOf();
       const got = await http().get(`/admin/premises/${site.id}/settings`).set(auth(token)).expect(200);
-      expect(got.body).toMatchObject({ premisesId: site.id, defaultVisitMin: 240, slotMin: 30, checkinOnApproval: true });
+      expect(got.body).toMatchObject({ premisesId: site.id, defaultVisitMin: 240, slotMin: 30 });
       const put = await http()
         .put(`/admin/premises/${site.id}/settings`)
         .set(auth(token))
@@ -43,6 +43,7 @@ describe('admin v2', () => {
         { googleReviewUrl: 'http://insecure.test' },
         { businessId: site.businessId },
         { exitPlanKey: 'x' },
+        { checkinOnApproval: true },
       ]) {
         const res = await http().put(url).set(auth(token)).send(body);
         expect([body, res.status]).toEqual([body, 422]);

@@ -18,10 +18,9 @@ describe('short check-in for regular parties', () => {
   const party = (businessId: string, name: string, marka: string | null = null) =>
     ctx.prisma.party.create({ data: { businessId, name, nameKey: name.toLowerCase(), marka } });
 
-  /** Head Office lets visitors straight in; one party is on the list. */
-  async function setup(checkinOnApproval = false) {
+  /** One party is on the list. */
+  async function setup() {
     const { site, gate, business } = await seedSite(ctx.prisma, 'Head Office');
-    await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval } });
     const guard = await seedUser(ctx.prisma, site.id, 'guard');
     const ram = await party(business.id, 'RAM TEXTILES', 'RAM TEX');
     return {
@@ -71,16 +70,6 @@ describe('short check-in for regular parties', () => {
     expect(visit.events.map((e) => e.type)).toEqual(['CREATED', 'CHECK_IN', 'CHECK_OUT']);
     // Nobody proved the number, so nothing is sent to it.
     expect(await ctx.prisma.outbox.count({ where: { channel: 'SMS' } })).toBe(0);
-  });
-
-  it('with approval on, the request waits for the guard', async () => {
-    const { base, ram, guard } = await setup(true);
-    const res = await goIn(base, { partyId: ram.id });
-    expect(res.body.status).toBe('PENDING_APPROVAL');
-    const live = await http().get('/dashboard/live').set(guard).expect(200);
-    expect(live.body.pending).toEqual([expect.objectContaining({ visitorName: 'RAM TEXTILES (RAM TEX)' })]);
-    await http().post(`/visits/${live.body.pending[0].id}/approve`).set(guard).send({}).expect(200);
-    expect((await http().get(`/public/invites/${res.body.token}`).expect(200)).body.status).toBe('APPROVED');
   });
 
   it('a name and photo saved for the number are neither shown nor changed', async () => {

@@ -54,7 +54,8 @@ describe('access page', () => {
     expect(box('My visitors', 'Suresh Jain').checked).toBe(true);
     // Saved ticks are shown as saved.
     expect(box('Gate: check-in/out', 'Raju Singh').checked).toBe(true);
-    expect(box('Approvals', 'Raju Singh').checked).toBe(false);
+    expect(box('Gate register', 'Raju Singh').checked).toBe(false);
+    expect(screen.queryByLabelText('Approvals for Raju Singh')).toBeNull();
     expect(box('Users & access', 'Deepak Mishra').checked).toBe(true);
   });
 
@@ -86,7 +87,6 @@ describe('access page', () => {
     renderApp('/admin/access', s);
     const user = userEvent.setup();
     await screen.findByText('Raju Singh');
-    await user.click(box('Approvals', 'Raju Singh'));
     await user.click(box('Gate register', 'Raju Singh'));
     await user.click(within(rowOf('Raju Singh')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(s.calls.some((c) => c.key === 'PATCH /admin/users/u-gate')).toBe(true));

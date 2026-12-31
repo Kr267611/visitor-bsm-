@@ -12,7 +12,7 @@ const mockResponse = Notifications.useLastNotificationResponse as jest.Mock;
 
 const tapped = (id = 'n1') => ({
   notification: {
-    request: { identifier: id, content: { data: { visitId: 'v1', template: 'APPROVAL_REQUEST' } } },
+    request: { identifier: id, content: { data: { visitId: 'v1', template: 'VISITOR_WAITING' } } },
   },
 });
 

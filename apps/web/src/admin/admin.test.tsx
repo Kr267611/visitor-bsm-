@@ -29,7 +29,6 @@ const settings = {
   premisesId: 'p1',
   visitStart: '09:00',
   visitEnd: null,
-  checkinOnApproval: true,
   onlyCheckin: false,
   autoCheckoutHrs: null,
   overstayMin: null,
@@ -108,7 +107,7 @@ describe('admin', () => {
       const form = await screen.findByRole('form', { name: 'Head Office settings' });
       expect(within(form).getByLabelText('Visiting hours start')).toHaveValue('09:00');
       await user.type(within(form).getByLabelText('Overstay alert (minutes)'), '30');
-      await user.click(within(form).getByLabelText('QR visitors need approval to go in'));
+      expect(within(form).queryByLabelText(/approval/i)).toBeNull();
       await user.click(within(form).getByRole('button', { name: 'Save settings' }));
       expect(await within(form).findByRole('status')).toHaveTextContent('Settings saved');
       expect(s.calls.find((c) => c.key === 'PUT /admin/premises/p1/settings')!.body).toEqual({
@@ -116,7 +115,6 @@ describe('admin', () => {
         visitEnd: null,
         defaultVisitMin: 240,
         overstayMin: 30,
-        checkinOnApproval: false,
         verifyPhone: false,
       });
     });

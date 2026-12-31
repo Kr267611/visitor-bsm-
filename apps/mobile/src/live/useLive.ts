@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { useApi, useMobileClient } from '../api';
+import { useMobileClient } from '../api';
 import { secureTokens } from '../auth/secureTokens';
+
+const RECONNECT_MS = 3000;
 
 /** Live updates for the premises. Returns whether the connection is up. */
 export function useLiveUpdates(onUpdate: (event: { visitId: string; status: string }) => void, onReady?: () => void): boolean {
@@ -43,26 +44,4 @@ export function useLiveUpdates(onUpdate: (event: { visitId: string; status: stri
   }, [apiUrl, client]);
 
   return connected;
-}
-
-const WAITING_POLL_MS = 5000;
-const RECONNECT_MS = 3000;
-
-/** For a visitor waiting at the gate: show the answer within 5 seconds even if the socket is down. */
-export function useLiveVisit(visitId: string) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const key = ['visit', visitId];
-  const connected = useLiveUpdates(
-    (event) => {
-      if (event.visitId === visitId) void queryClient.invalidateQueries({ queryKey: key });
-    },
-    () => void queryClient.invalidateQueries({ queryKey: key }),
-  );
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api.visits.get(visitId),
-    refetchInterval: (q) => (!connected && q.state.data?.status === 'PENDING_APPROVAL' ? WAITING_POLL_MS : false),
-  });
-  return { query, connected };
 }

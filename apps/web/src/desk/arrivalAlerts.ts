@@ -2,7 +2,6 @@ import type { LiveDashboard, VisitSummary } from '@visitor/shared';
 import { useEffect, useRef, useState } from 'react';
 
 const SOUND_KEY = 'visitor.alerts.sound';
-const APP_TITLE = 'Visitor BSM';
 
 type AudioCtor = typeof AudioContext;
 
@@ -80,70 +79,46 @@ function describe(visit: VisitSummary): string {
   return [visit.company, purpose].filter(Boolean).join(' · ');
 }
 
-/** A pop-up when the desk is in another tab or window. Clicking it opens the approvals list. */
-function showPopup(fresh: VisitSummary[], open: () => void, walkedIn = false): void {
+/** A pop-up when the desk is in another tab or window. Clicking it opens the list of visitors inside. */
+function showPopup(arrived: VisitSummary[], open: () => void): void {
   if (popupState() !== 'granted' || document.visibilityState === 'visible') return;
-  const first = fresh[0];
-  const title = walkedIn
-    ? fresh.length === 1
-      ? `${first.visitorName} went inside`
-      : `${fresh.length} visitors went inside`
-    : fresh.length === 1
-      ? `${first.visitorName} is at the gate`
-      : `${fresh.length} visitors are at the gate`;
+  const first = arrived[0];
+  const title = arrived.length === 1 ? `${first.visitorName} went inside` : `${arrived.length} visitors went inside`;
   try {
-    const popup = new Notification(title, { body: describe(first), tag: 'visitor-request' });
+    const popup = new Notification(title, { body: describe(first), tag: 'visitor-arrival' });
     popup.onclick = () => {
       window.focus();
       open();
       popup.close();
     };
   } catch {
-    // Some phones allow pop-ups only from an installed app; the sound and the tab title still work.
+    // Some phones allow pop-ups only from an installed app; the sound still works.
   }
 }
 
 /**
- * Tells the desk when a new request arrives: a chime, a pop-up when the desk is in another tab,
- * and the waiting count in the browser tab title. Requests already waiting when the page opens do not ring.
+ * Tells the gate when a visitor goes straight in, from the QR form or as a walk-in: a chime, and a pop-up when the desk
+ * is in another tab. Visitors already inside when the page opens, and expected ones the guard checks in, do not ring.
  */
-export function useRequestAlerts(data: LiveDashboard | undefined, openApprovals: () => void) {
-  const seen = useRef<Set<string> | null>(null);
-  // Every visit the desk has seen on any list, to spot visitors who went straight in from the QR form.
+export function useArrivalAlerts(data: LiveDashboard | undefined, openInside: () => void) {
+  // Every visit the desk has seen on any list.
   const known = useRef<Set<string> | null>(null);
   const [sound, setSound] = useState(soundOn);
-  const open = useRef(openApprovals);
-  open.current = openApprovals;
+  const open = useRef(openInside);
+  open.current = openInside;
 
   useEffect(() => unlockSoundOnFirstTouch(), []);
 
   useEffect(() => {
     if (!data) return;
-    const waiting = [...data.needsCall, ...data.pending];
-    const before = seen.current;
-    const knownBefore = known.current;
-    seen.current = new Set(waiting.map((v) => v.id));
-    known.current = new Set([...(knownBefore ?? []), ...[...waiting, ...data.expected, ...data.inside].map((v) => v.id)]);
-    if (!before || !knownBefore) return;
-    const fresh = waiting.filter((v) => !before.has(v.id));
-    // Inside without ever waiting or being expected: let in by the QR form without approval.
-    const walkedIn = data.inside.filter((v) => !knownBefore.has(v.id));
-    if (!fresh.length && !walkedIn.length) return;
+    const before = known.current;
+    known.current = new Set([...(before ?? []), ...[...data.expected, ...data.inside].map((v) => v.id)]);
+    if (!before) return;
+    const arrived = data.inside.filter((v) => !before.has(v.id));
+    if (!arrived.length) return;
     if (sound) playChime();
-    if (fresh.length) showPopup(fresh, () => open.current());
-    else showPopup(walkedIn, () => open.current(), true);
+    showPopup(arrived, () => open.current());
   }, [data, sound]);
-
-  const count = data ? data.pending.length + data.needsCall.length : 0;
-  useEffect(() => {
-    document.title = count ? `(${count}) ${APP_TITLE}` : APP_TITLE;
-  }, [count]);
-  useEffect(
-    () => () => {
-      document.title = APP_TITLE;
-    },
-    [],
-  );
 
   return {
     sound,

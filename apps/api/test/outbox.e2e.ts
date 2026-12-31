@@ -146,7 +146,7 @@ describe('outbox', () => {
     expect(ctx.sms.sent).toEqual([{ to: host.phone, text: 'Rahul has arrived at Gate.' }]);
   });
 
-  it('failed push falls back to SMS, approval text gets web link', async () => {
+  it('failed push falls back to SMS', async () => {
     const { site } = await seedSite(ctx.prisma);
     const host = await seedUser(ctx.prisma, site.id);
     await ctx.prisma.device.create({ data: { userId: host.id, name: 'p', pushToken: 'tok-1' } });
@@ -156,16 +156,14 @@ describe('outbox', () => {
       data: {
         visitId: visit.id,
         channel: 'PUSH',
-        template: 'APPROVAL_REQUEST',
+        template: 'VISITOR_WAITING',
         recipient: host.id,
-        vars: { visitorName: 'Rahul', company: 'ACME' },
+        vars: { visitorName: 'Rahul', company: 'ACME', purpose: 'Meeting' },
         nextRetryAt: new Date(T0.getTime() - 1000),
       },
     });
     await worker.tick(T0);
-    expect(ctx.sms.sent[0].text).toBe(
-      `Rahul (ACME) is at the gate to meet you for a visit. Please approve or reject. http://web.test/my/visits/${visit.id}`,
-    );
+    expect(ctx.sms.sent[0].text).toBe('Rahul (ACME) is here to meet you for Meeting. They are waiting inside.');
   });
 
   it('unknown template var throws at enqueue', async () => {

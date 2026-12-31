@@ -27,7 +27,7 @@ function currentPosition(): Promise<GeoPosition> {
 
 const requestKey = (business: string, premises: string) => `visitor.request.${business}/${premises}`;
 
-/** The last request sent from this phone, so a visitor who closed the page can open it again. */
+/** The last form sent from this phone, so a visitor who closed their pass can open it again. */
 function rememberRequest(business: string, premises: string, token: string) {
   try {
     localStorage.setItem(requestKey(business, premises), token);
@@ -61,9 +61,8 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
 }
 
 /**
- * Visitor self check-in from the premises QR poster. The visitor fills the whole form first,
- * then an OTP proves the phone and the request goes to the reception desk. Once approved,
- * the visitor's status page becomes the gate pass.
+ * Visitor self check-in from the premises QR poster. The visitor fills the whole form first, proves the phone with an
+ * OTP where the premises asks for it, and goes straight in: the next page is their gate pass.
  */
 export function SelfCheckInPage() {
   const { business = '', premises = '' } = useParams();
@@ -149,13 +148,12 @@ export function SelfCheckInPage() {
     }
   }
 
-  // Choosing whom to meet: on the no-OTP form. Required when visitors go straight in without approval.
-  const canPickHost = info.data?.verifyPhone === false;
-  const hostRequired = canPickHost && info.data?.needsApproval === false;
+  // On the form without OTP the visitor must choose who they came to meet; with OTP they write it in "About your visit".
+  const picksHost = info.data?.verifyPhone === false;
   const formReady =
-    !!name.trim() && !!phone.trim() && !!purpose && about.trim().length >= 3 && !!photo && consent && (!hostRequired || !!host);
+    !!name.trim() && !!phone.trim() && !!purpose && about.trim().length >= 3 && !!photo && consent && (!picksHost || !!host);
 
-  /** A session for this number, and where it started. Started once, for the host search or the request, then reused. */
+  /** A session for this number, and where it started. Started once, for the host search or the check-in, then reused. */
   async function ensureSession(): Promise<{ current: SelfCheckInSession; where: GeoPosition | undefined }> {
     if (session) return { current: session, where: location };
     const normalized = normalizeIndianPhone(phone);
@@ -183,7 +181,7 @@ export function SelfCheckInPage() {
     }
   }
 
-  /** Sends a check-in and opens its page, which shows the pass or the status. */
+  /** Sends a check-in and opens its page, which shows the pass. */
   async function openVisit(checkIn: () => Promise<{ token: string }>) {
     try {
       const { token } = await checkIn();
@@ -199,8 +197,8 @@ export function SelfCheckInPage() {
     }
   }
 
-  /** Sends the full form to the desk with a verified session. */
-  function sendRequest(current: SelfCheckInSession, where: GeoPosition | undefined) {
+  /** Sends the full form. */
+  function sendForm(current: SelfCheckInSession, where: GeoPosition | undefined) {
     return openVisit(async () => {
       // On retry, do not upload the photo again.
       if (photo) uploadedKey.current ??= (await desk.uploadPhoto(current.sessionToken, photo)).key;
@@ -252,13 +250,13 @@ export function SelfCheckInPage() {
     void run(async () => {
       if (session) {
         // Session already there (the visitor went back to fix a detail).
-        await sendRequest(session, location);
+        await sendForm(session, location);
         return;
       }
       if (!info.data?.verifyPhone) {
-        // No OTP here: the request goes straight to the gate, which approves it.
+        // No OTP here: the visitor goes straight in.
         const { current, where } = await ensureSession();
-        await sendRequest(current, where);
+        await sendForm(current, where);
         return;
       }
       await desk.requestOtp(normalized);
@@ -271,7 +269,7 @@ export function SelfCheckInPage() {
     event.preventDefault();
     void run(async () => {
       if (session) {
-        await sendRequest(session, location);
+        await sendForm(session, location);
         return;
       }
       const where = info.data?.needsLocation ? await currentPosition() : undefined;
@@ -291,7 +289,7 @@ export function SelfCheckInPage() {
         // An open visit already exists here: its page shows the pass or the status.
         navigate(`/v/${active.token}`, { replace: true });
       } else {
-        await sendRequest(result, where);
+        await sendForm(result, where);
       }
     });
   }
@@ -359,8 +357,8 @@ export function SelfCheckInPage() {
       <Shell title="Enter the OTP" subtitle={subtitle}>
         <p className="muted">
           {session
-            ? 'Your number is verified. Send your request again.'
-            : `We sent a 6-digit code to ${phone}. Your request goes to the reception desk once you verify.`}
+            ? 'Your number is verified. Please try again.'
+            : `We sent a 6-digit code to ${phone}. You can go in once you enter it.`}
           {!session && place.needsLocation && ' We will also check that you are at the premises.'}
         </p>
         <form className="stack" onSubmit={verify}>
@@ -380,7 +378,7 @@ export function SelfCheckInPage() {
           )}
           {alert}
           <button type="submit" className="primary" disabled={busy || (!session && otp.length !== 6)}>
-            {busy ? 'Please wait…' : session ? 'Send request' : 'Verify and send request'}
+            {busy ? 'Please wait…' : session ? 'Go in' : 'Verify and go in'}
           </button>
           <button
             type="button"
@@ -417,18 +415,14 @@ export function SelfCheckInPage() {
       )}
       <p className="muted">
         {partyTab
-          ? place.needsApproval
-            ? 'Regular party? Pick your party and send. The security guard at the gate will let you in. No app needed.'
-            : 'Regular party? Pick your party and go in. No app needed.'
+          ? 'Regular party? Pick your party and go in. No app needed.'
           : place.verifyPhone
-          ? 'Fill in your details. We will then send an OTP to your mobile. No app needed.'
-          : place.needsApproval === false
-            ? 'Fill in your details and send. Then you can go in and wait; the person you came to meet is told. No app needed.'
-            : 'Fill in your details and send. The security guard at the gate will approve your request. No app needed.'}
+            ? 'Fill in your details. We will then send an OTP to your mobile. No app needed.'
+            : 'Fill in your details, then go in and wait; the person you came to meet is told. No app needed.'}
       </p>
       {earlier && (
         <Link to={`/v/${earlier}`} className="notice notice-link">
-          You already sent a request from this phone. Open it
+          You already filled in this form on this phone. Open your pass
         </Link>
       )}
       {partyTab ? (
@@ -438,7 +432,6 @@ export function SelfCheckInPage() {
           search={desk.parties}
           phone={phone}
           onPhone={changePhone}
-          needsApproval={place.needsApproval}
           busy={busy}
           alert={alert}
           onSubmit={submitParty}
@@ -498,15 +491,12 @@ export function SelfCheckInPage() {
             value={about}
             onChange={(e) => setAbout(e.target.value)}
             placeholder={
-              canPickHost ? 'e.g. Yarn delivery for order 452' : 'Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master'
+              picksHost ? 'e.g. Yarn delivery for order 452' : 'Write the details and who you want to meet, e.g. Yarn delivery for order 452, to meet the weaving master'
             }
             required
           />
-          {place.needsApproval !== false && (
-            <p className="muted small">Your request goes to the security guard at the gate, who will let you in.</p>
-          )}
 
-          {canPickHost && (
+          {picksHost && (
             <>
               <label htmlFor="sc-host">Who are you here to meet?</label>
               {host ? (
@@ -548,7 +538,7 @@ export function SelfCheckInPage() {
                       ))}
                     </ul>
                   )}
-                  <p className="muted small">{hostRequired ? 'Choose who you came to meet.' : 'Optional: they will be told you are here.'}</p>
+                  <p className="muted small">Choose who you came to meet.</p>
                 </>
               )}
             </>
@@ -569,7 +559,7 @@ export function SelfCheckInPage() {
 
           {alert}
           <button type="submit" className="primary" disabled={!formReady || busy}>
-            {busy ? 'Please wait…' : session || !place.verifyPhone ? 'Send request' : 'Send OTP'}
+            {busy ? 'Please wait…' : session || !place.verifyPhone ? 'Go in' : 'Send OTP'}
           </button>
         </form>
       )}

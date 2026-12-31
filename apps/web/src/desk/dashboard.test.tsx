@@ -27,7 +27,7 @@ const stats = (period = 'month') => ({
   rejected: { today: 0, month: 1, total: 12 },
   totalVisitors: 959,
   insideNow: 2,
-  waitingNow: 1,
+  waitingNow: 0,
   hostWise:
     period === 'today'
       ? [{ name: 'Anita Singh', count: 1 }]
@@ -38,7 +38,7 @@ const stats = (period = 'month') => ({
   period,
   monthWise: [0, 0, 0, 0, 160, 290, 210, 340, 110, 830, 49, 0],
   year: 2026,
-  todayVisits: [visit(), visit({ id: 'v2', status: 'PENDING_APPROVAL', visitorName: 'Suresh Kumar', company: null, hostName: 'Reception desk', checkedInAt: null })],
+  todayVisits: [visit(), visit({ id: 'v2', status: 'APPROVED', visitorName: 'Suresh Kumar', company: null, hostName: 'Reception desk', checkedInAt: null })],
 });
 
 function server(over: Handlers = {}) {
@@ -60,10 +60,10 @@ describe('dashboard', () => {
     expect(within(visits).getByText('49')).toBeInTheDocument();
     expect(within(visits).getByText('1,986')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Total visitors' })).getByText('959')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Inside now' })).getByRole('link', { name: '1 waiting for approval' })).toHaveAttribute(
-      'href',
-      '/desk/pending',
-    );
+    expect(within(screen.getByRole('region', { name: 'Inside now' })).getByRole('link', { name: 'See who is inside' })).toHaveAttribute('href', '/desk/inside');
+    expect(screen.getByRole('link', { name: 'Open gate desk' })).toHaveAttribute('href', '/desk/inside');
+    expect(screen.queryByRole('region', { name: 'Rejected' })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/approval|request/i);
 
     const hosts = screen.getByRole('list', { name: 'Visits per host' });
     expect(within(hosts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Anita Singh20', 'Reception desk9']);
@@ -110,7 +110,7 @@ describe('dashboard', () => {
     renderApp('/dashboard', server({ 'GET /me': () => json(200, { delegateId: null, modules: ['dashboard'], features: ['dashboard'] }) }));
     expect(await screen.findByText('Inside now')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open gate desk' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /waiting for approval/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See who is inside' })).toBeNull();
   });
 
   it('a guard has no dashboard', async () => {

@@ -26,7 +26,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
         </div>
         <ul>
           <li>Pre-invited visitors get a QR pass and a single scan at the gate.</li>
-          <li>Walk-in approvals go straight to the host's phone.</li>
+          <li>Walk-in visitors fill in a short form and go in; the person they came to meet is told.</li>
           <li>See who is inside and who is expected, live.</li>
         </ul>
       </section>

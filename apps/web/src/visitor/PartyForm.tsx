@@ -9,15 +9,13 @@ interface PartyFormProps {
   search(q: string): Promise<Party[]>;
   phone: string;
   onPhone(phone: string): void;
-  needsApproval: boolean;
   busy: boolean;
   alert: ReactNode;
   onSubmit(event: FormEvent): void;
 }
 
 /** The short form for regular parties: the party and a mobile number, nothing else. */
-export function PartyForm({ party, onParty, search, phone, onPhone, needsApproval, busy, alert, onSubmit }: PartyFormProps) {
-  const action = needsApproval ? 'Send request' : 'Go in';
+export function PartyForm({ party, onParty, search, phone, onPhone, busy, alert, onSubmit }: PartyFormProps) {
   return (
     <form className="stack" onSubmit={onSubmit}>
       <PartyPicker
@@ -34,12 +32,12 @@ export function PartyForm({ party, onParty, search, phone, onPhone, needsApprova
       <input id="pf-phone" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => onPhone(e.target.value)} required />
 
       <p className="muted small">
-        By tapping {action} you agree that your party name and mobile number are stored for the visitor record.{' '}
+        By tapping Go in you agree that your party name and mobile number are stored for the visitor record.{' '}
         <Link to="/privacy">Privacy notice</Link>
       </p>
       {alert}
       <button type="submit" className="primary" disabled={!party || !phone.trim() || busy}>
-        {busy ? 'Please wait…' : action}
+        {busy ? 'Please wait…' : 'Go in'}
       </button>
     </form>
   );

@@ -17,8 +17,7 @@ export function useModules(): { modules: Module[]; ready: boolean } {
 
 const PAGE: Record<Module, string> = {
   dashboard: '/dashboard',
-  approvals: '/desk/pending',
-  desk: '/desk/expected',
+  desk: '/desk/inside',
   register: '/desk/register',
   visitors: '/my',
   users: '/admin/users',

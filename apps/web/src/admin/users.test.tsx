@@ -166,7 +166,7 @@ describe('users panel', () => {
     const access = within(form).getByRole('group', { name: 'Module access' });
     // Every module can be ticked; reception starts with the gate screens, My visitors and Parties.
     expect(within(access).getAllByRole('checkbox').map((c) => (c as HTMLInputElement).checked)).toEqual([
-      true, true, true, true, true, false, true, false, false, false,
+      true, true, true, true, false, true, false, false, false,
     ]);
     await user.click(within(access).getByLabelText('My visitors'));
     await user.click(within(form).getByRole('button', { name: 'Create user' }));
@@ -179,7 +179,7 @@ describe('users panel', () => {
       isHost: true,
       departmentId: 'd-mis',
       designation: 'Manager',
-      modules: ['dashboard', 'approvals', 'desk', 'register', 'parties'],
+      modules: ['dashboard', 'desk', 'register', 'parties'],
       password: '482915',
     });
     expect(await screen.findByText('Ravi Kumar added.')).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe('users panel', () => {
     await user.click(within(await rowOf('Alka Mishra')).getByRole('button', { name: 'Edit Alka Mishra' }));
     const form = screen.getByRole('form', { name: 'Edit Alka Mishra' });
     const access = within(form).getByRole('group', { name: 'Module access' });
-    const gateTicks = ['Approvals', 'Gate: check-in/out', 'Gate register'];
+    const gateTicks = ['Gate: check-in/out', 'Gate register'];
     for (const label of gateTicks) await user.click(within(access).getByLabelText(label));
     await user.click(within(form).getByRole('button', { name: 'Save changes' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('Tick at least one module');
@@ -399,7 +399,6 @@ describe('module access in the menu and pages', () => {
     const menu = screen.getByRole('navigation', { name: 'Main' });
     expect(await within(menu).findByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
     expect(within(menu).getByRole('link', { name: 'Gate register' })).toBeInTheDocument();
-    expect(within(menu).queryByRole('link', { name: /Awaiting approval/ })).toBeNull();
     expect(within(menu).queryByRole('link', { name: /Inside/ })).toBeNull();
   });
 

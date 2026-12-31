@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { ApprovalTimerProcessor } from '../src/approvals/approval-timer.processor';
 import { JobsService } from '../src/jobs/jobs.service';
-import { seedSite, seedUser, seedVisit } from './factories';
+import { VisitLifecycleService } from '../src/visits/visit-lifecycle.service';
+import { seedSite, seedUser } from './factories';
 import { createTestApp, resetData, TestContext, tokenFor } from './setup';
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
@@ -10,12 +10,10 @@ const PHONE = '+919876543210';
 
 describe('walk-in', () => {
   let ctx: TestContext;
-  let timers: ApprovalTimerProcessor;
   const http = () => request(ctx.app.getHttpServer());
 
   beforeAll(async () => {
     ctx = await createTestApp();
-    timers = ctx.app.get(ApprovalTimerProcessor);
   });
   beforeEach(() => resetData(ctx));
   afterAll(() => ctx.app.close());
@@ -60,12 +58,6 @@ describe('walk-in', () => {
     return http().post('/gate/walk-ins').set(auth(w.token)).send(body);
   }
 
-  async function pendingVisit(w: Awaited<ReturnType<typeof world>>) {
-    const res = await walkIn(w);
-    expect(res.status).toBe(201);
-    return res.body.visitId as string;
-  }
-
   it('OTP SMS has the privacy link', async () => {
     const w = await world();
     await otpFor(w.token);
@@ -106,22 +98,41 @@ describe('walk-in', () => {
     expect(await ctx.prisma.visit.count()).toBe(0);
   });
 
-  it('walk-in => PENDING_APPROVAL, host gets APPROVAL_REQUEST, 3 jobs queued', async () => {
+  it('nobody approves: the visitor is inside at once, the host is told and the pass goes to the visitor', async () => {
     const w = await world();
     const res = await walkIn(w);
     expect(res.status).toBe(201);
-    expect(res.body.status).toBe('PENDING_APPROVAL');
-    expect(res.body.code).toMatch(/^VIS-/);
-    const visit = await ctx.prisma.visit.findUniqueOrThrow({ where: { id: res.body.visitId } });
-    expect(visit.type).toBe('WALKIN');
+    expect(res.body).toEqual({ visitId: expect.any(String), code: expect.stringMatching(/^VIS-/), status: 'CHECKED_IN' });
+    const visit = await ctx.prisma.visit.findUniqueOrThrow({
+      where: { id: res.body.visitId },
+      include: { events: { orderBy: { occurredAt: 'asc' } } },
+    });
+    expect(visit).toMatchObject({ type: 'WALKIN', status: 'CHECKED_IN', inGateId: w.gate.id });
+    expect(visit.checkedInAt).toBeInstanceOf(Date);
     expect(visit.validTo.getTime() - visit.validFrom.getTime()).toBe(4 * 3_600_000);
-    const box = await ctx.prisma.outbox.findFirstOrThrow({ where: { visitId: visit.id } });
-    expect(box.template).toBe('APPROVAL_REQUEST');
-    expect(box.recipient).toBe(w.host.id);
-    expect(box.vars).toEqual({ visitorName: 'Rahul Verma', company: 'ACME', purpose: 'Delivery' });
-    const jobs = await ctx.app.get(JobsService).queue.getDelayed();
-    const delays = Object.fromEntries(jobs.map((j) => [j.name, j.opts.delay]));
-    expect(delays).toEqual({ 'approval.reminder': 90_000, 'approval.delegate': 180_000, 'approval.reception': 300_000 });
+    expect(visit.events.map((e) => [e.type, e.actorId, e.gateId])).toEqual([
+      ['CREATED', w.guard.id, w.gate.id],
+      ['CHECK_IN', w.guard.id, w.gate.id],
+    ]);
+
+    const box = await ctx.prisma.outbox.findMany({ where: { visitId: visit.id }, orderBy: { template: 'asc' } });
+    expect(box.map((b) => [b.channel, b.template, b.recipient])).toEqual([
+      ['SMS', 'PASS_READY', PHONE],
+      ['PUSH', 'VISITOR_WAITING', w.host.id],
+    ]);
+    expect(box[1].vars).toEqual({ visitorName: 'Rahul Verma', company: 'ACME', purpose: 'Delivery' });
+    const token = (box[0].vars as { link: string }).link.split('/v/')[1];
+    const page = await http().get(`/public/invites/${token}`).expect(200);
+    expect(page.body).toMatchObject({ status: 'CHECKED_IN', pass: expect.stringMatching(/^v1\./) });
+
+    // The guard scans the same pass on the way out.
+    const out = await http()
+      .post('/gate/scan')
+      .set(auth(w.token))
+      .send({ qr: page.body.pass, gateId: w.gate.id, mode: 'OUT', clientEventId: randomUUID() })
+      .expect(200);
+    expect(out.body.result).toBe('CHECKED_OUT');
+
     const visitor = await ctx.prisma.visitor.findFirstOrThrow();
     expect(visitor.consentAt).toBeTruthy();
     expect(visitor.consentVersion).toBe('v1');
@@ -169,152 +180,35 @@ describe('walk-in', () => {
     expect(await ctx.prisma.visit.count()).toBe(1);
   });
 
-  it('host approves => APPROVED, PASS_READY queued, link works', async () => {
+  it('when the check-in step fails, the retry lets the same visitor in', async () => {
     const w = await world();
-    const id = await pendingVisit(w);
-    const res = await http()
-      .post(`/visits/${id}/approve`)
-      .set(auth(await tokenFor(ctx, w.host.id)))
-      .send({ note: '10 minute baithao' })
-      .expect(200);
-    expect(res.body.status).toBe('APPROVED');
-    const box = await ctx.prisma.outbox.findFirstOrThrow({ where: { visitId: id, template: 'PASS_READY' } });
-    expect(box.recipient).toBe(PHONE);
-    const link = (box.vars as { link: string }).link.split('/v/')[1];
-    const pub = await http().get(`/public/invites/${link}`).expect(200);
-    expect(pub.body.pass).toMatch(/^v1\./);
-  });
+    const clientEventId = randomUUID();
+    const apply = jest.spyOn(ctx.app.get(VisitLifecycleService), 'apply').mockRejectedValueOnce(new Error('connection lost'));
+    expect((await walkIn(w, { clientEventId })).status).toBe(500);
+    apply.mockRestore();
+    expect((await ctx.prisma.visit.findFirstOrThrow()).status).toBe('APPROVED');
 
-  it('guard sees the decision note on the visit', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    const hostToken = await tokenFor(ctx, w.host.id);
-    await http().post(`/visits/${id}/approve`).set(auth(hostToken)).send({ note: '10 minute baithao' }).expect(200);
-    const res = await http().get(`/visits/${id}`).set(auth(w.token)).expect(200);
-    expect(res.body.decisionNote).toBe('10 minute baithao');
-  });
-
-  it('reject stores reason, visit REJECTED, no pass', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    const hostToken = await tokenFor(ctx, w.host.id);
-    await http().post(`/visits/${id}/reject`).set(auth(hostToken)).send({ reason: 'Not today' }).expect(200);
-    const res = await http().get(`/visits/${id}`).set(auth(w.token)).expect(200);
-    expect(res.body.status).toBe('REJECTED');
-    expect(res.body.decisionNote).toBe('Not today');
-    expect(await ctx.prisma.outbox.count({ where: { visitId: id, template: 'PASS_READY' } })).toBe(0);
-  });
-
-  it('delegate approves; actor is delegate', async () => {
-    const w = await world();
-    const backup = await seedUser(ctx.prisma, w.site.id);
-    await ctx.prisma.user.update({ where: { id: w.host.id }, data: { delegateId: backup.id } });
-    const id = await pendingVisit(w);
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, backup.id))).send({}).expect(200);
-    const event = await ctx.prisma.visitEvent.findFirstOrThrow({ where: { visitId: id, type: 'APPROVE' } });
-    expect(event.actorId).toBe(backup.id);
-  });
-
-  it('unrelated employee 403', async () => {
-    const w = await world();
-    const other = await seedUser(ctx.prisma, w.site.id);
-    const id = await pendingVisit(w);
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, other.id))).send({}).expect(403);
-  });
-
-  it('the guard at this gate can approve; an employee who is not the host cannot', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    const site = (await ctx.prisma.visit.findUniqueOrThrow({ where: { id } })).premisesId;
-    const other = await seedUser(ctx.prisma, site, 'employee');
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, other.id))).send({}).expect(403);
-    await http().post(`/visits/${id}/approve`).set(auth(w.token)).send({}).expect(200);
-  });
-
-  it('second approver after decision 409 INVALID_TRANSITION with status', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    const hostToken = await tokenFor(ctx, w.host.id);
-    await http().post(`/visits/${id}/reject`).set(auth(hostToken)).send({}).expect(200);
-    const res = await http().post(`/visits/${id}/approve`).set(auth(hostToken)).send({});
-    expect(res.status).toBe(409);
-    expect(res.body).toMatchObject({ error: 'INVALID_TRANSITION', status: 'REJECTED' });
-  });
-
-  it('reminder job sends APPROVAL_REMINDER only while pending', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    await timers.process({ name: 'reminder', data: { visitId: id } });
-    const box = await ctx.prisma.outbox.findFirstOrThrow({ where: { visitId: id, template: 'APPROVAL_REMINDER' } });
-    expect(box.recipient).toBe(w.host.id);
-    expect(await ctx.prisma.visitEvent.count({ where: { visitId: id, type: 'REMINDER_SENT' } })).toBe(1);
-  });
-
-  it('delegate job notifies delegate; no-op without delegate', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    await timers.process({ name: 'delegate', data: { visitId: id } });
-    expect(await ctx.prisma.outbox.count({ where: { visitId: id, template: 'APPROVAL_REQUEST' } })).toBe(1);
-
-    const backup = await seedUser(ctx.prisma, w.site.id);
-    await ctx.prisma.user.update({ where: { id: w.host.id }, data: { delegateId: backup.id } });
-    await timers.process({ name: 'delegate', data: { visitId: id } });
-    const rows = await ctx.prisma.outbox.findMany({ where: { visitId: id, template: 'APPROVAL_REQUEST' } });
-    expect(rows.map((r) => r.recipient)).toContain(backup.id);
-  });
-
-  it('reception job sets reception_call_requested_at', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    await timers.process({ name: 'reception', data: { visitId: id } });
-    const visit = await ctx.prisma.visit.findUniqueOrThrow({ where: { id } });
-    expect(visit.receptionCallRequestedAt).toBeTruthy();
-    expect(visit.status).toBe('PENDING_APPROVAL');
-  });
-
-  it('all jobs no-op after approval, and queued jobs are removed', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, w.host.id))).send({}).expect(200);
-    expect(await ctx.app.get(JobsService).queue.getDelayed()).toHaveLength(0);
-    const before = await ctx.prisma.outbox.count({ where: { visitId: id } });
-    for (const name of ['reminder', 'delegate', 'reception'] as const) {
-      await timers.process({ name, data: { visitId: id } });
-    }
-    expect(await ctx.prisma.outbox.count({ where: { visitId: id } })).toBe(before);
-    expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id } })).receptionCallRequestedAt).toBeNull();
-  });
-
-  it('job for a missing visit does not crash', async () => {
-    await expect(
-      timers.process({ name: 'reminder', data: { visitId: '00000000-0000-0000-0000-000000000000' } }),
-    ).resolves.toBeUndefined();
-  });
-
-  it('reception approves on behalf; event shows reception actor', async () => {
-    const w = await world();
-    const desk = await seedUser(ctx.prisma, w.site.id, 'reception');
-    const id = await pendingVisit(w);
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, desk.id))).send({}).expect(200);
-    const event = await ctx.prisma.visitEvent.findFirstOrThrow({ where: { visitId: id, type: 'APPROVE' } });
-    expect(event.actorId).toBe(desk.id);
-  });
-
-  it('approved walk-in can be checked in by guard', async () => {
-    const w = await world();
-    const id = await pendingVisit(w);
-    await http().post(`/visits/${id}/approve`).set(auth(await tokenFor(ctx, w.host.id))).send({}).expect(200);
-    const res = await http()
-      .post(`/visits/${id}/check-in`)
+    const again = await http()
+      .post('/gate/walk-ins')
       .set(auth(w.token))
-      .send({ gateId: w.gate.id, clientEventId: randomUUID() });
-    expect(res.status).toBe(200);
-    expect(res.body.result).toBe('CHECKED_IN');
+      .send({ phone: PHONE, otp: '000000', name: 'x', hostId: w.host.id, purpose: 'x', gateId: w.gate.id, consent: true, clientEventId });
+    expect(again.status).toBe(201);
+    expect(again.body.status).toBe('CHECKED_IN');
+    const visit = await ctx.prisma.visit.findFirstOrThrow();
+    expect(visit).toMatchObject({ status: 'CHECKED_IN', inGateId: w.gate.id });
+    const told = await ctx.prisma.outbox.findFirstOrThrow({ where: { template: 'VISITOR_WAITING' } });
+    expect(told).toMatchObject({ recipient: w.host.id, vars: { visitorName: 'Rahul Verma', company: 'ACME', purpose: 'Delivery' } });
   });
 
-  it('PRE visit cannot be approved', async () => {
+  it('a retry after the visitor has left does not bring them back in', async () => {
     const w = await world();
-    const visit = await seedVisit(ctx.prisma, { status: 'INVITED', premisesId: w.site.id, hostId: w.host.id });
-    await http().post(`/visits/${visit.id}/approve`).set(auth(await tokenFor(ctx, w.host.id))).send({}).expect(409);
+    const clientEventId = randomUUID();
+    const first = await walkIn(w, { clientEventId });
+    await ctx.prisma.visit.update({ where: { id: first.body.visitId }, data: { status: 'CHECKED_OUT' } });
+    const again = await http()
+      .post('/gate/walk-ins')
+      .set(auth(w.token))
+      .send({ phone: PHONE, otp: '000000', name: 'x', hostId: w.host.id, purpose: 'x', gateId: w.gate.id, consent: true, clientEventId });
+    expect(again.body.status).toBe('CHECKED_OUT');
   });
 });

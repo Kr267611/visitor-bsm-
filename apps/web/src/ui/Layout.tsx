@@ -6,23 +6,22 @@ import { useApi } from '../api';
 import { useAuth } from '../auth/AuthProvider';
 import { useModules } from '../auth/RequireModule';
 import { LiveSiteProvider, useLiveOptional } from '../desk/LiveSiteContext';
-import { popupState, useRequestAlerts } from '../desk/requestAlerts';
+import { popupState, useArrivalAlerts } from '../desk/arrivalAlerts';
 import { initials, ROLE_LABEL } from './Page';
 
 interface MenuLinkProps {
   to: string;
   label: string;
   count?: number;
-  urgent?: boolean;
   end?: boolean;
   onPick(): void;
 }
 
-function MenuLink({ to, label, count, urgent, end, onPick }: MenuLinkProps) {
+function MenuLink({ to, label, count, end, onPick }: MenuLinkProps) {
   return (
     <NavLink to={to} end={end} onClick={onPick} className="menu-link">
       <span>{label}</span>{' '}
-      {count !== undefined && <span className={`menu-count ${urgent ? 'menu-count-urgent' : ''}`}>{count}</span>}
+      {count !== undefined && <span className="menu-count">{count}</span>}
     </NavLink>
   );
 }
@@ -42,22 +41,21 @@ function BottomIcon({ name }: { name: keyof typeof BOTTOM_ICONS }) {
   );
 }
 
-function BottomLink({ to, label, icon, count, onPick }: { to: string; label: string; icon: keyof typeof BOTTOM_ICONS; count?: number; onPick(): void }) {
+function BottomLink({ to, label, icon, onPick }: { to: string; label: string; icon: keyof typeof BOTTOM_ICONS; onPick(): void }) {
   return (
     <NavLink to={to} aria-label={label} title={label} onClick={onPick} className="bottom-item">
       <BottomIcon name={icon} />
-      {!!count && <span className="bottom-count">{count}</span>}
     </NavLink>
   );
 }
 
-/** Sound on or off for new requests, and the browser's permission for pop-ups. */
+/** Sound on or off for new visitors, and the browser's permission for pop-ups. */
 function AlertControls({ sound, setSound }: { sound: boolean; setSound(on: boolean): void }) {
   const [popup, setPopup] = useState(popupState);
   return (
     <div className="alert-controls">
       <button type="button" className="link" aria-pressed={sound} onClick={() => setSound(!sound)}>
-        {sound ? 'Sound for new requests: on' : 'Sound for new requests: off'}
+        {sound ? 'Sound for new visitors: on' : 'Sound for new visitors: off'}
       </button>
       {popup === 'default' && (
         <button
@@ -141,10 +139,9 @@ function Shell() {
   }, [open]);
 
   const data = live?.query.data;
-  const approvals = data ? data.pending.length + data.needsCall.length : undefined;
   const navigate = useNavigate();
-  // Only people who decide requests are told about new ones.
-  const alerts = useRequestAlerts(can('approvals') ? data : undefined, () => navigate('/desk/pending'));
+  // Whoever runs the gate is told when a visitor goes in.
+  const alerts = useArrivalAlerts(can('desk') ? data : undefined, () => navigate('/desk/inside'));
   const businessName = profile.data?.business?.name;
 
   return (
@@ -172,21 +169,17 @@ function Shell() {
           {gateDesk && (
             <MenuGroup title="Gate desk">
               {can('dashboard') && <MenuLink to="/dashboard" label="Dashboard" onPick={close} />}
-              {can('approvals') && (
-                <MenuLink to="/desk/pending" label="Awaiting approval" count={approvals} urgent={!!data?.needsCall.length} onPick={close} />
-              )}
               {can('desk') && <MenuLink to="/desk/expected" label="Expected" count={data?.expected.length} onPick={close} />}
               {can('desk') && <MenuLink to="/desk/inside" label="Inside" count={data?.inside.length} onPick={close} />}
               {can('desk') && <MenuLink to="/desk/scan" label="Scan pass" onPick={close} />}
               {can('register') && <MenuLink to="/desk/register" label="Gate register" onPick={close} />}
-              {can('approvals') && <AlertControls sound={alerts.sound} setSound={alerts.setSound} />}
+              {can('desk') && <AlertControls sound={alerts.sound} setSound={alerts.setSound} />}
             </MenuGroup>
           )}
           {can('visitors') && (
             <MenuGroup title="My visitors">
               <MenuLink to="/my" end label="Visitor list" onPick={close} />
               {has('invites') && <MenuLink to="/my/invite" label="New invite" onPick={close} />}
-              <MenuLink to="/my/backup" label="Backup person" onPick={close} />
             </MenuGroup>
           )}
           {(can('users') || can('premises') || can('departments') || can('parties') || can('devices')) && (
@@ -227,8 +220,8 @@ function Shell() {
       {/* Phones: the main pages one tap away, in a round bar at the bottom. */}
       <nav aria-label="Quick menu" className="bottom-bar">
         {gateDesk && can('dashboard') && <BottomLink to="/dashboard" label="Home" icon="home" onPick={close} />}
-        {gateDesk && hasAny(modules, ['approvals', 'desk', 'register']) && (
-          <BottomLink to="/desk" label="Gate desk" icon="gate" count={can('approvals') ? approvals : undefined} onPick={close} />
+        {gateDesk && hasAny(modules, ['desk', 'register']) && (
+          <BottomLink to="/desk" label="Gate desk" icon="gate" onPick={close} />
         )}
         {can('visitors') && <BottomLink to="/my" label="My visitors" icon="people" onPick={close} />}
         <button

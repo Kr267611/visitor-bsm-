@@ -17,7 +17,6 @@ const ICON: Record<string, ReactNode> = {
   visits: <path d="M4 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4.5a3.5 3.5 0 0 1 0 6.5M20 20v-1a5 5 0 0 0-3-4.6" />,
   invites: <path d="M3 7l9 6 9-6M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1" />,
   walkIns: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" />,
-  rejected: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M5.6 5.6l12.8 12.8" />,
   people: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />,
   inside: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l4 4-4 4M13 12H3" />,
 };
@@ -138,8 +137,8 @@ function MonthChart({ counts, year, currentMonth }: { counts: number[]; year: nu
 export function DashboardPage() {
   const api = useApi();
   const { modules } = useModules();
-  // Links only to gate pages this person can open.
-  const gateHome = modules.includes('approvals') ? '/desk/pending' : modules.includes('desk') ? '/desk/expected' : null;
+  // Only people who can open the gate pages get links to them.
+  const gateHome = modules.includes('desk') ? '/desk/inside' : undefined;
   const [period, setPeriod] = useState<StatsPeriod>('month');
   const stats = useQuery({
     queryKey: ['dashboard', 'stats', period],
@@ -176,14 +175,13 @@ export function DashboardPage() {
       <div className="stat-grid">
         <StatCard title="Visits" todayLabel="came in today" count={s.visits} icon="visits" tone="blue" />
         <StatCard title="Invites" todayLabel="sent today" count={s.invites} icon="invites" tone="peach" />
-        <StatCard title="Walk-in & QR requests" todayLabel="today" count={s.walkIns} icon="walkIns" tone="green" />
-        <StatCard title="Rejected" todayLabel="today" count={s.rejected} icon="rejected" tone="red" />
+        <StatCard title="Walk-in & QR visits" todayLabel="today" count={s.walkIns} icon="walkIns" tone="green" />
         <BigNumber title="Total visitors" value={s.totalVisitors} hint="Different people who have come in" icon="people" tone="green" />
         <BigNumber
           title="Inside now"
           value={s.insideNow}
-          hint={s.waitingNow ? `${s.waitingNow} waiting for approval` : 'Nobody waiting for approval'}
-          to={s.waitingNow ? (modules.includes('approvals') ? '/desk/pending' : undefined) : modules.includes('desk') ? '/desk/inside' : undefined}
+          hint={gateHome ? 'See who is inside' : 'Visitors on the premises'}
+          to={gateHome}
           icon="inside"
           tone="blue"
         />
@@ -259,7 +257,7 @@ export function DashboardPage() {
             </tbody>
           </table>
         ) : (
-          <EmptyState title="No visitors today yet." hint="Requests and arrivals show up here as they happen." />
+          <EmptyState title="No visitors today yet." hint="Invites and arrivals show up here as they happen." />
         )}
       </section>
     </>

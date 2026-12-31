@@ -37,8 +37,8 @@ const visit = (id: string, over: object = {}) => ({
 const dashboard = {
   inside: [visit('in1', { status: 'CHECKED_IN', checkedInAt: '2026-11-05T05:00:00.000Z' })],
   expected: [visit('ex1'), visit('ex2', { status: 'INVITED' })],
-  pending: [visit('pe1', { status: 'PENDING_APPROVAL' })],
-  needsCall: [visit('ca1', { status: 'PENDING_APPROVAL', hostPhone: '+919811111111' })],
+  pending: [],
+  needsCall: [],
 };
 
 function server(over: Handlers = {}) {
@@ -59,15 +59,18 @@ describe('desk pages', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('/desk opens the approval page', async () => {
-    renderApp('/desk', server());
-    expect(await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' })).toBeInTheDocument();
+  it.each(['/desk', '/desk/pending'])('%s opens the visitors inside; nothing asks for approval', async (path) => {
+    renderApp(path, server());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inside' })).toBeInTheDocument();
+    expect(await within(main()).findByText('Visitor in1')).toBeInTheDocument();
+    expect(within(main()).getByRole('navigation', { name: "Today's summary" })).toHaveTextContent('2Due today1Inside now');
+    expect(document.body).not.toHaveTextContent(/approv|reject/i);
   });
 
   it('shows why the visitor came: purpose and their own words', async () => {
-    const withNote = { ...dashboard, pending: [visit('pe1', { status: 'PENDING_APPROVAL', purpose: 'Delivery / Dispatch', purposeNote: 'Yarn for order 452' })] };
-    renderApp('/desk/pending', server({ 'GET /dashboard/live': () => json(200, withNote) }));
-    expect(await within(main()).findByText('Visitor pe1')).toBeInTheDocument();
+    const withNote = { ...dashboard, inside: [visit('in1', { status: 'CHECKED_IN', purpose: 'Delivery / Dispatch', purposeNote: 'Yarn for order 452' })] };
+    renderApp('/desk/inside', server({ 'GET /dashboard/live': () => json(200, withNote) }));
+    expect(await within(main()).findByText('Visitor in1')).toBeInTheDocument();
     expect(within(main()).getByText('Delivery / Dispatch')).toBeInTheDocument();
     expect(within(main()).getByText(/Yarn for order 452/)).toBeInTheDocument();
   });
@@ -77,42 +80,18 @@ describe('desk pages', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Inside' })).toBeInTheDocument();
     expect(await within(main()).findByText('Visitor in1')).toBeInTheDocument();
     expect(within(main()).queryByText('Visitor ex1')).not.toBeInTheDocument();
-    expect(within(main()).queryByText('Visitor pe1')).not.toBeInTheDocument();
   });
 
   it('side menu moves between pages without reloading the list', async () => {
     const s = server();
-    renderApp('/desk/pending', s);
+    renderApp('/desk/inside', s);
     const user = userEvent.setup();
-    expect(await within(main()).findByText('Visitor pe1')).toBeInTheDocument();
+    expect(await within(main()).findByText('Visitor in1')).toBeInTheDocument();
     const before = liveCalls(s);
     await user.click(screen.getByRole('link', { name: /Expected/ }));
     expect(await within(main()).findByText('Visitor ex1')).toBeInTheDocument();
-    expect(within(main()).queryByText('Visitor pe1')).not.toBeInTheDocument();
+    expect(within(main()).queryByText('Visitor in1')).not.toBeInTheDocument();
     expect(liveCalls(s)).toBe(before);
-  });
-
-  it('approval page puts host calls first with host name and phone', async () => {
-    renderApp('/desk/pending', server());
-    const call = (await screen.findByRole('heading', { name: /Call the host/ })).closest('section') as HTMLElement;
-    expect(within(call).getByText(/Call Anita Singh/)).toBeInTheDocument();
-    expect(within(call).getByText(/\+919811111111/)).toBeInTheDocument();
-    const headings = within(main()).getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings[0]).toMatch(/Call the host/);
-  });
-
-  it('call section hidden when nobody needs a call', async () => {
-    renderApp('/desk/pending', server({ 'GET /dashboard/live': () => json(200, { ...dashboard, needsCall: [] }) }));
-    await within(main()).findByText('Visitor pe1');
-    expect(screen.queryByRole('heading', { name: /Call the host/ })).not.toBeInTheDocument();
-  });
-
-  it('other pages warn when a host call is waiting', async () => {
-    const user = userEvent.setup();
-    renderApp('/desk/inside', server());
-    const notice = await screen.findByRole('link', { name: /Hosts waiting for a call: 1/ });
-    await user.click(notice);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Awaiting approval' })).toBeInTheDocument();
   });
 
   it('empty page says so', async () => {
@@ -258,33 +237,13 @@ describe('desk pages', () => {
     await waitFor(() => expect(s.calls.some((c) => c.key === 'POST /visits/ex1/check-in')).toBe(true));
   });
 
-  it('reception can approve from pending list', async () => {
-    const s = server({
-      'GET /dashboard/live': () => json(200, { ...dashboard, needsCall: [] }),
-      'POST /visits/pe1/approve': () => json(200, { id: 'pe1', status: 'APPROVED' }),
-    });
-    renderApp('/desk/pending', s);
-    await userEvent.setup().click(await within(main()).findByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(s.calls.some((c) => c.key === 'POST /visits/pe1/approve')).toBe(true));
-  });
-
-  it('approvals without the gate: approve on the pending list, gate pages refused', async () => {
+  it('the gate alone can check in; the register alone cannot open the gate pages', async () => {
     signIn(USERS.guard);
-    const me = () => json(200, { delegateId: null, modules: ['approvals'], features: ['dashboard', 'visitor_desk'] });
-    renderApp('/desk/pending', server({ 'GET /me': me, 'GET /dashboard/live': () => json(200, { ...dashboard, needsCall: [] }) }));
-    expect(await within(main()).findByRole('button', { name: 'Approve' })).toBeInTheDocument();
-    cleanup();
-    renderApp('/desk/expected', server({ 'GET /me': me }));
-    expect(await screen.findByText(/You do not have access to this page/)).toBeInTheDocument();
-  });
-
-  it('the gate without approvals: check-in, but no approve buttons', async () => {
-    signIn(USERS.guard);
-    const me = () => json(200, { delegateId: null, modules: ['desk'], features: ['dashboard', 'visitor_desk'] });
-    renderApp('/desk/expected', server({ 'GET /me': me }));
+    const me = (modules: string[]) => () => json(200, { delegateId: null, modules, features: ['dashboard', 'visitor_desk'] });
+    renderApp('/desk/expected', server({ 'GET /me': me(['desk']) }));
     expect(await within(main()).findByRole('button', { name: 'Check-in' })).toBeInTheDocument();
     cleanup();
-    renderApp('/desk/pending', server({ 'GET /me': me }));
+    renderApp('/desk/expected', server({ 'GET /me': me(['register']) }));
     expect(await screen.findByText(/You do not have access to this page/)).toBeInTheDocument();
   });
 

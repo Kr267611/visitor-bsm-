@@ -39,7 +39,7 @@ export function nextStatus(from: VisitStatus, action: VisitAction): VisitStatus 
 export const VISIT_STATUS_LABEL: Record<VisitStatus, string> = {
   INVITED: 'Invited',
   PENDING_APPROVAL: 'Pending approval',
-  APPROVED: 'Approved',
+  APPROVED: 'Pass ready',
   REJECTED: 'Rejected',
   CHECKED_IN: 'Checked in',
   CHECKED_OUT: 'Checked out',

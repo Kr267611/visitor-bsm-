@@ -11,24 +11,21 @@ import { DASHBOARD_KEY } from './useLiveSite';
 import { VisitRow } from './VisitRow';
 import { EmptyState, PageHeader } from '../ui/Page';
 
-export type DeskSection = 'pending' | 'expected' | 'inside';
+export type DeskSection = 'expected' | 'inside';
 
 const TITLES: Record<DeskSection, string> = {
-  pending: 'Awaiting approval',
   expected: 'Expected',
   inside: 'Inside',
 };
 
 const SUBTITLES: Record<DeskSection, string> = {
-  pending: 'Walk-in and QR visitors waiting for approval. Read their purpose, then approve or reject. If a host takes too long, call them.',
   expected: "Today's invited visitors. If someone has no pass, check them in from here.",
   inside: 'Visitors currently on the premises. Check them out when they leave.',
 };
 
-/** Counts for the three lists; on mobile this is how you switch sections. */
-function DeskStats({ section, counts }: { section: DeskSection; counts?: Record<DeskSection, number> & { calls: number } }) {
+/** Counts for the two lists; on mobile this is how you switch sections. */
+function DeskStats({ section, counts }: { section: DeskSection; counts?: Record<DeskSection, number> }) {
   const tiles: { key: DeskSection; label: string }[] = [
-    { key: 'pending', label: 'Need approval' },
     { key: 'expected', label: 'Due today' },
     { key: 'inside', label: 'Inside now' },
   ];
@@ -38,7 +35,7 @@ function DeskStats({ section, counts }: { section: DeskSection; counts?: Record<
         <Link
           key={t.key}
           to={`/desk/${t.key}`}
-          className={`stat ${section === t.key ? 'active' : ''} ${t.key === 'pending' && counts?.calls ? 'stat-urgent' : ''}`}
+          className={`stat ${section === t.key ? 'active' : ''}`}
           aria-current={section === t.key ? 'page' : undefined}
         >
           <span className="stat-value">{counts ? counts[t.key] : '–'}</span>
@@ -158,22 +155,6 @@ function CheckInAction({ visit, gateId }: { visit: VisitSummary; gateId: string 
   );
 }
 
-function DecisionActions({ visit }: { visit: VisitSummary }) {
-  const api = useApi();
-  const { run, busy, error } = useAction();
-  return (
-    <>
-      <button type="button" disabled={busy} onClick={() => void run(() => api.visits.approve(visit.id))}>
-        Approve
-      </button>
-      <button type="button" className="danger" disabled={busy} onClick={() => void run(() => api.visits.reject(visit.id))}>
-        Reject
-      </button>
-      <ActionError message={error} />
-    </>
-  );
-}
-
 function matches(visit: VisitSummary, search: string) {
   const q = search.trim().toLowerCase();
   return !q || visit.visitorName.toLowerCase().includes(q) || visit.code.toLowerCase().includes(q);
@@ -186,56 +167,14 @@ export function DeskPage({ section }: { section: DeskSection }) {
   const { gates, gateId, setGateId } = useGateChoice();
   const [search, setSearch] = useState('');
 
-  // Whoever runs the gate checks visitors in and out and decides on requests.
+  // Whoever runs the gate checks visitors in and out.
   const canGate = !!user && modules.includes('desk');
-  const canDecide = !!user && modules.includes('approvals');
 
   const data = query.data;
   const filter = (rows: VisitSummary[] = []) => rows.filter((v) => matches(v, search));
 
   let body: ReactNode = null;
-  if (data && section === 'pending') {
-    const calls = data.needsCall.filter((v) => matches(v, search));
-    const pending = filter(data.pending);
-    body = (
-      <>
-        {calls.length > 0 && (
-          <section className="panel panel-urgent">
-            <h2>
-              <span>Call the host</span>
-              <span className="mono">{calls.length}</span>
-            </h2>
-            {calls.map((visit) => (
-              <VisitRow
-                key={visit.id}
-                visit={visit}
-                note={
-                  <span>
-                    Call {visit.hostName}: <span className="mono">{visit.hostPhone}</span>
-                  </span>
-                }
-              >
-                {canDecide && <DecisionActions visit={visit} />}
-              </VisitRow>
-            ))}
-          </section>
-        )}
-        {/* Only host calls waiting: no empty list underneath. */}
-        {(pending.length > 0 || calls.length === 0) && (
-          <section className="panel">
-            {pending.length === 0 && calls.length === 0 && (
-              <EmptyState title="No approvals pending." hint="New walk-ins and QR check-ins will appear here." />
-            )}
-            {pending.map((visit) => (
-              <VisitRow key={visit.id} visit={visit}>
-                {canDecide && <DecisionActions visit={visit} />}
-              </VisitRow>
-            ))}
-          </section>
-        )}
-      </>
-    );
-  } else if (data && section === 'expected') {
+  if (data && section === 'expected') {
     const rows = filter(data.expected);
     body = (
       <section className="panel">
@@ -261,8 +200,6 @@ export function DeskPage({ section }: { section: DeskSection }) {
     );
   }
 
-  const callsWaiting = data?.needsCall.length ?? 0;
-
   return (
     <>
       <PageHeader
@@ -286,19 +223,12 @@ export function DeskPage({ section }: { section: DeskSection }) {
         section={section}
         counts={
           data && {
-            pending: data.pending.length + data.needsCall.length,
             expected: data.expected.length,
             inside: data.inside.length,
-            calls: data.needsCall.length,
           }
         }
       />
 
-      {section !== 'pending' && callsWaiting > 0 && (
-        <Link to="/desk/pending" className="notice notice-link">
-          Hosts waiting for a call: {callsWaiting}. View
-        </Link>
-      )}
       {!connected && <p className="notice">Live updates are off. The list refreshes every 30 seconds.</p>}
       {query.isError && (
         <p role="alert" className="error">

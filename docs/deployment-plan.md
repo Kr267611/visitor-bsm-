@@ -20,7 +20,7 @@ This plan covers what runs where, in what order to deploy it, and what to check 
 Notes:
 
 - **Vercel:** the free Hobby plan is for non-commercial use only. For company use, either keep the web app on Render's static site (already in `render.yaml`) or use Vercel Pro.
-- **Free Render web services sleep** after about 15 minutes without traffic. The first gate scan after that waits roughly a minute, and background jobs (SMS retries, expiry, approval reminders) stop while asleep. Production must use a paid instance.
+- **Free Render web services sleep** after about 15 minutes without traffic. The first gate scan after that waits roughly a minute, and background jobs (SMS retries, expiry) stop while asleep. Production must use a paid instance.
 - **Data location:** Render's nearest region is Singapore. If the company requires visitor data to stay in India, the database, API and bucket must move to an Indian region (for example AWS Mumbai). Confirm this before launch.
 
 ## 2. Environments
@@ -107,7 +107,7 @@ Set these in the Render dashboard. Never commit their values to the repository.
 - `GET https://<api>/health` returns 200.
 - Sign in on the web with password and with OTP.
 - Create an invite, open the SMS link, register, and scan the pass at a gate.
-- Walk-in: OTP, photo, host approval on the host's phone.
+- Walk-in: OTP, photo; the visitor is under "Inside" at once and the host is told on their phone.
 - The desk updates live without refreshing.
 - `GET /health/details` (as admin): `outboxFailed` is 0 and `oldestPendingSec` is low.
 

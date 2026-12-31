@@ -3,7 +3,6 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { VisitStatus } from '@prisma/client';
 import { HOST_ROLES } from '@visitor/shared';
-import { ApprovalTimerProcessor } from '../approvals/approval-timer.processor';
 import { OtpService } from '../auth/otp.service';
 import { ApiException } from '../common/api-exception';
 import { distanceMetres, istClock } from '../common/time';
@@ -50,7 +49,7 @@ export interface CheckInInput {
   company?: string;
   purpose: string;
   purposeNote: string;
-  /** Optional: without a host the request goes to the reception desk, which approves it. */
+  /** Who they came to meet. Needed unless an OTP proved the phone. */
   hostId?: string;
   partyId?: string;
   photoKey?: string;
@@ -74,7 +73,7 @@ const unavailable = () =>
 
 /**
  * Visitor self check-in from the QR poster at a premises. The poster only starts the flow:
- * entry still needs OTP on the visitor's phone, host approval (when required) and a signed pass at the gate.
+ * a completed form lets the visitor straight in, and the guard scans their signed pass on the way out.
  * Lookups by slug use the raw client; every write runs inside the premises' business.
  */
 @Injectable()
@@ -85,7 +84,6 @@ export class SelfCheckInService {
     private readonly otp: OtpService,
     private readonly storage: StorageService,
     private readonly lifecycle: VisitLifecycleService,
-    private readonly timers: ApprovalTimerProcessor,
     private readonly limits: PlanLimits,
   ) {}
 
@@ -147,7 +145,6 @@ export class SelfCheckInService {
       needsLocation: p.lat != null && p.lng != null && !!p.geofenceM,
       status: await this.availability(p),
       verifyPhone: p.setting?.verifyPhone ?? false,
-      needsApproval: p.setting?.checkinOnApproval ?? true,
       partyForm: await this.offersPartyForm(p),
       visitStart: p.setting?.visitStart ?? null,
       visitEnd: p.setting?.visitEnd ?? null,
@@ -192,7 +189,7 @@ export class SelfCheckInService {
   }
 
   /**
-   * Without OTP: the visitor sends the request straight away and the gate approves it.
+   * Without OTP: the visitor fills in the form straight away.
    * The number is unproven, so this session never reveals or reopens anything saved for that number.
    */
   async start(businessSlug: string, premisesSlug: string, phone: string, location?: Location) {
@@ -334,7 +331,7 @@ export class SelfCheckInService {
       throw new ApiException(
         409,
         'REQUEST_OPEN',
-        'A request from this mobile number is already open here. Please speak to the security guard at the gate.',
+        'A visit from this mobile number is already open here. Please speak to the security guard at the gate.',
       );
     }
 
@@ -369,7 +366,6 @@ export class SelfCheckInService {
     if (existing) return existing;
     const party = await this.findParty(p, input.partyId);
     const name = partyCompany(party);
-    const needsApproval = p.setting?.checkinOnApproval ?? true;
 
     const now = new Date();
     const { token, hash } = newInviteToken();
@@ -390,19 +386,19 @@ export class SelfCheckInService {
           purpose: PARTY_PURPOSE,
           invitedName: name,
           partyId: party.id,
-          status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
+          status: 'APPROVED',
           ...this.validity(p, now),
           inviteTokenHash: hash,
         },
         actorId: null,
         notify: [],
       });
-      return needsApproval ? created : this.walkIn(created.id, now, []);
+      return this.walkIn(created.id, now, []);
     });
     return { status: visit.status, token, existing: false };
   }
 
-  /** No approval here: the visitor goes straight in. */
+  /** Nobody has to approve: the visitor goes straight in. */
   private walkIn(visitId: string, now: Date, notify: OutboxDraft[]) {
     return this.lifecycle.apply({
       visitId,
@@ -417,6 +413,9 @@ export class SelfCheckInService {
   async checkIn(p: LoadedPremises, s: Session, input: CheckInInput) {
     const existing = await this.beforeCheckIn(p, s, input);
     if (existing) return existing;
+    // The visitor walks in by themselves, so someone must know they are coming. The OTP form has no list of people:
+    // there the number is proved, and the visitor writes who they came to meet.
+    if (!input.hostId && !s.verified) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose who you came to meet.');
     const host = input.hostId
       ? await this.prisma.user.findFirst({
           where: {
@@ -429,9 +428,6 @@ export class SelfCheckInService {
         })
       : null;
     if (input.hostId && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose a host from this premises.');
-    const needsApproval = p.setting?.checkinOnApproval ?? true;
-    // Without approval the visitor walks in, so someone must know they are coming.
-    if (!needsApproval && !host) throw new ApiException(422, 'VALIDATION_FAILED', 'Please choose who you came to meet.');
 
     const party = input.partyId ? await this.findParty(p, input.partyId) : null;
 
@@ -453,7 +449,6 @@ export class SelfCheckInService {
 
     const now = new Date();
     const { token, hash } = newInviteToken();
-    const link = inviteLink(token);
     const details = {
       name: input.name,
       company: party ? partyCompany(party) : input.company,
@@ -467,35 +462,10 @@ export class SelfCheckInService {
         update: details,
         create: { businessId: p.businessId, phone: s.phone, ...details },
       });
-      // With a host, the host decides; otherwise the request waits on the reception desk (live list).
-      const sms: OutboxDraft[] = needsApproval
-        ? [
-            {
-              channel: 'SMS',
-              template: 'SELF_CHECKIN_LINK',
-              recipient: s.phone,
-              vars: { siteName: p.name, hostName: host?.name ?? 'the security gate', link },
-            },
-          ]
-        : [{ channel: 'SMS', template: 'PASS_READY', recipient: s.phone, vars: { link } }];
-      const notify: OutboxDraft[] = needsApproval
-        ? [
-            ...(host
-              ? [
-                  {
-                    channel: 'PUSH' as const,
-                    template: 'APPROVAL_REQUEST' as const,
-                    recipient: host.id,
-                    vars: { visitorName: visitor.name, company: visitor.company ?? '-', purpose: input.purpose },
-                  },
-                ]
-              : []),
-            // No SMS to a number nobody proved: the visitor keeps the page open instead.
-            ...(s.verified ? sms : []),
-          ]
-        : s.verified
-          ? sms
-          : [];
+      // No SMS to a number nobody proved: the visitor keeps the page open instead.
+      const notify: OutboxDraft[] = s.verified
+        ? [{ channel: 'SMS', template: 'PASS_READY', recipient: s.phone, vars: { link: inviteLink(token) } }]
+        : [];
       const created = await this.lifecycle.create({
         data: {
           visitorId: visitor.id,
@@ -506,14 +476,13 @@ export class SelfCheckInService {
           purpose: input.purpose,
           purposeNote: input.purposeNote,
           partyId: party?.id ?? null,
-          status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
+          status: 'APPROVED',
           ...this.validity(p, now),
           inviteTokenHash: hash,
         },
         actorId: null,
         notify,
       });
-      if (needsApproval) return created;
       // The visitor waits inside; the person they came to meet is told.
       return this.walkIn(
         created.id,
@@ -530,8 +499,6 @@ export class SelfCheckInService {
           : [],
       );
     });
-    // Reminder and backup-person timers only make sense when a host must answer.
-    if (needsApproval && host) await this.timers.schedule(visit.id);
     return { status: visit.status, token, existing: false };
   }
 }

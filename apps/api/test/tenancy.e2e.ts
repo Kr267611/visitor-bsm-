@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { ApprovalTimerProcessor } from '../src/approvals/approval-timer.processor';
 import { PassService } from '../src/passes/pass.service';
 import { ExpiryJob } from '../src/visits/expiry.job';
 import { currentContext, runAsSystem, runInTenant, tenantId } from '../src/tenancy/request-context';
@@ -296,15 +295,15 @@ describe('tenancy: one business never sees another', () => {
   describe('flows across businesses', () => {
     const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
 
-    it('approve, reject and resend on other business visit are 404 and change nothing', async () => {
+    it('cancel and resend on other business visit are 404 and change nothing', async () => {
       const { a, b } = await twoBusinesses();
-      const pending = await seedVisit(ctx.prisma, { premisesId: b.site.id, hostId: b.host.id, status: 'PENDING_APPROVAL' });
-      for (const path of ['approve', 'reject', 'resend-invite']) {
-        const res = await http().post(`/visits/${pending.id}/${path}`).set(auth(a.adminToken)).send({});
+      const theirs = await seedVisit(ctx.prisma, { premisesId: b.site.id, hostId: b.host.id, status: 'INVITED' });
+      for (const path of ['cancel', 'resend-invite']) {
+        const res = await http().post(`/visits/${theirs.id}/${path}`).set(auth(a.adminToken)).send({});
         expect([path, res.status]).toEqual([path, 404]);
       }
-      expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe('PENDING_APPROVAL');
-      expect(await ctx.prisma.visitEvent.count({ where: { visitId: pending.id } })).toBe(0);
+      expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: theirs.id } })).status).toBe('INVITED');
+      expect(await ctx.prisma.visitEvent.count({ where: { visitId: theirs.id } })).toBe(0);
     });
 
     it('walk-in cannot pick a host from another business', async () => {
@@ -339,16 +338,6 @@ describe('tenancy: one business never sees another', () => {
           [vb.id, b.business.id],
         ].sort(),
       );
-    });
-
-    it('approval timer writes into the visit business', async () => {
-      const { b } = await twoBusinesses();
-      const visit = await seedVisit(ctx.prisma, { premisesId: b.site.id, hostId: b.host.id, status: 'PENDING_APPROVAL' });
-      await ctx.app.get(ApprovalTimerProcessor).process({ name: 'reminder', data: { visitId: visit.id } });
-      const event = await ctx.prisma.visitEvent.findFirstOrThrow({ where: { visitId: visit.id, type: 'REMINDER_SENT' } });
-      expect(event.businessId).toBe(b.business.id);
-      const box = await ctx.prisma.outbox.findFirstOrThrow({ where: { visitId: visit.id } });
-      expect(box.businessId).toBe(b.business.id);
     });
 
     it('public invite link works without login and stays in its business', async () => {

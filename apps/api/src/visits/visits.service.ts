@@ -15,7 +15,7 @@ import { RECEPTION_DESK } from '../common/records';
 
 const MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Site staff who may read a visit at their premises. */
-const SITE_STAFF: readonly Module[] = ['approvals', 'desk', 'register'];
+const SITE_STAFF: readonly Module[] = ['desk', 'register'];
 /** Site staff who may cancel a visit or resend its link at the desk. */
 const DESK_STAFF: readonly Module[] = ['desk'];
 

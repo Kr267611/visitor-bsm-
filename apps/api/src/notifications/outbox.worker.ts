@@ -13,7 +13,6 @@ const MAX_BACKOFF_MS = 30 * 60_000;
 // Keeps retrying for about 3.5 hours so a long gateway outage does not lose the message.
 const MAX_ATTEMPTS = 12;
 const TICK_MS = 5_000;
-const APPROVAL_TEMPLATES: string[] = ['APPROVAL_REQUEST', 'APPROVAL_REMINDER'];
 
 @Injectable()
 export class OutboxWorker implements OnModuleInit {
@@ -87,14 +86,10 @@ export class OutboxWorker implements OnModuleInit {
     return this.fallbackToSms(row, text);
   }
 
-  /** Push did not arrive: send the same text by SMS. Approvals include a web link so the host can respond without the app. */
+  /** Push did not arrive: send the same text by SMS. */
   private async fallbackToSms(row: Outbox, text: string): Promise<string> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: row.recipient } });
-    const link =
-      APPROVAL_TEMPLATES.includes(row.template) && row.visitId
-        ? ` ${process.env.PUBLIC_WEB_URL}/my/visits/${row.visitId}`
-        : '';
-    return (await this.sms.send(user.phone, `${text}${link}`)).id;
+    return (await this.sms.send(user.phone, text)).id;
   }
 
   private async recordFailure(row: Outbox, now: Date, error: Error) {

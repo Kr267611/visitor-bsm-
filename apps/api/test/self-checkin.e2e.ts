@@ -54,7 +54,7 @@ describe('QR self check-in', () => {
     await http().get('/public/premises/nope/nope').expect(404);
   });
 
-  it('full journey: OTP, host, photo, waiting, approval, gate, self check-out', async () => {
+  it('full journey: OTP, host, photo, straight in, scanned out by the guard', async () => {
     const { base, host, guard, gate } = await setup();
     const { sessionToken, visitor, activeVisit } = await verify(base);
     expect(visitor).toBeNull();
@@ -65,36 +65,21 @@ describe('QR self check-in', () => {
 
     const res = await checkIn(base, sessionToken, host.id);
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ status: 'PENDING_APPROVAL', existing: false });
+    expect(res.body).toMatchObject({ status: 'CHECKED_IN', existing: false });
     const token = res.body.token as string;
 
     const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { type: 'SELF' } });
     const box = await ctx.prisma.outbox.findMany({ where: { visitId: visit.id }, orderBy: { template: 'asc' } });
     expect(box.map((b) => [b.channel, b.template])).toEqual([
-      ['PUSH', 'APPROVAL_REQUEST'],
-      ['SMS', 'SELF_CHECKIN_LINK'],
+      ['SMS', 'PASS_READY'],
+      ['PUSH', 'VISITOR_WAITING'],
     ]);
-    expect((box[1].vars as { link: string }).link).toContain(token);
+    expect((box[0].vars as { link: string }).link).toContain(token);
 
-    // Waiting screen = the status link.
-    const waiting = await http().get(`/public/invites/${token}`).expect(200);
-    expect(waiting.body).toMatchObject({ status: 'PENDING_APPROVAL', pass: null });
-
-    // Host approves: the same link now shows the pass.
-    await http()
-      .post(`/visits/${visit.id}/approve`)
-      .set('Authorization', `Bearer ${await tokenFor(ctx, host.id)}`)
-      .send({})
-      .expect(200);
-    const approved = await http().get(`/public/invites/${token}`).expect(200);
-    expect(approved.body.status).toBe('APPROVED');
-    expect(approved.body.pass).toMatch(/^v1\./);
-
-    await http()
-      .post('/gate/scan')
-      .set('Authorization', `Bearer ${await tokenFor(ctx, guard.id)}`)
-      .send({ qr: approved.body.pass, gateId: gate.id, mode: 'IN', clientEventId: randomUUID() })
-      .expect(200);
+    // The visitor's link shows the pass at once: nobody has to approve.
+    const page = await http().get(`/public/invites/${token}`).expect(200);
+    expect(page.body.status).toBe('CHECKED_IN');
+    expect(page.body.pass).toMatch(/^v1\./);
 
     // On the way out the visitor cannot check themselves out: the guard scans their pass.
     const again = await verify(base);
@@ -104,18 +89,19 @@ describe('QR self check-in', () => {
     const out = await http()
       .post('/gate/scan')
       .set('Authorization', `Bearer ${await tokenFor(ctx, guard.id)}`)
-      .send({ qr: approved.body.pass, gateId: gate.id, mode: 'OUT', clientEventId: randomUUID() })
+      .send({ qr: page.body.pass, gateId: gate.id, mode: 'OUT', clientEventId: randomUUID() })
       .expect(200);
     expect(out.body.result).toBe('CHECKED_OUT');
     expect(out.body.gatePassNo).toMatch(/^GP-\d{4}-\d{5}$/);
     const events = await ctx.prisma.visitEvent.findMany({ where: { visitId: visit.id }, orderBy: { occurredAt: 'asc' } });
-    expect(events.map((e) => e.type)).toEqual(['CREATED', 'APPROVE', 'CHECK_IN', 'CHECK_OUT']);
+    expect(events.map((e) => e.type)).toEqual(['CREATED', 'CHECK_IN', 'CHECK_OUT']);
     expect(events.every((e) => e.businessId === visit.businessId)).toBe(true);
   });
 
-  it('premises without approval lets the visitor straight in and tells the person they came to meet', async () => {
+  it('nobody approves: the visitor goes straight in and the person they came to meet is told', async () => {
     const { base, site, host } = await setup();
-    await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
+    // The old "need approval" setting no longer does anything.
+    await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: true } });
     const { sessionToken } = await verify(base);
     const res = await checkIn(base, sessionToken, host.id);
     expect(res.body.status).toBe('CHECKED_IN');
@@ -138,7 +124,7 @@ describe('QR self check-in', () => {
     const { base, host } = await setup();
     const first = await checkIn(base, (await verify(base)).sessionToken, host.id);
     const second = await verify(base);
-    expect(second.activeVisit?.status).toBe('PENDING_APPROVAL');
+    expect(second.activeVisit?.status).toBe('CHECKED_IN');
     const again = await checkIn(base, second.sessionToken, host.id);
     expect(again.body.existing).toBe(true);
     expect(await ctx.prisma.visit.count()).toBe(1);
@@ -147,8 +133,7 @@ describe('QR self check-in', () => {
   });
 
   it('returning visitor is prefilled and may skip the photo', async () => {
-    const { base, site, host } = await setup();
-    await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
+    const { base, host } = await setup();
     const first = await checkIn(base, (await verify(base)).sessionToken, host.id);
     await ctx.prisma.visit.updateMany({ data: { status: 'CHECKED_OUT' } });
     const back = await verify(base);
@@ -202,48 +187,31 @@ describe('QR self check-in', () => {
   });
 
   it('the visitor picks a category from the list and writes about the visit', async () => {
-    const { base } = await setup();
+    const { base, host } = await setup();
     const { sessionToken } = await verify(base);
     // No category, or one that is not on the premises list.
-    expect((await checkIn(base, sessionToken, undefined, { purpose: '' })).status).toBe(422);
-    const odd = await checkIn(base, sessionToken, undefined, { purpose: 'Party' });
+    expect((await checkIn(base, sessionToken, host.id, { purpose: '' })).status).toBe(422);
+    const odd = await checkIn(base, sessionToken, host.id, { purpose: 'Party' });
     expect(odd.status).toBe(422);
     expect(odd.body.message).toBe('Please choose the purpose of your visit from the list.');
     // The visitor's own words are required too.
-    expect((await checkIn(base, sessionToken, undefined, { purposeNote: undefined })).status).toBe(422);
-    expect((await checkIn(base, sessionToken, undefined, { purposeNote: 'ab' })).status).toBe(422);
+    expect((await checkIn(base, sessionToken, host.id, { purposeNote: undefined })).status).toBe(422);
+    expect((await checkIn(base, sessionToken, host.id, { purposeNote: 'ab' })).status).toBe(422);
   });
 
-  it('without a host the request goes to the reception desk, which approves it', async () => {
-    const { site, base } = await setup();
-    const reception = await seedUser(ctx.prisma, site.id, 'reception');
+  it('the OTP form has no list of people: the visitor writes who they came to meet, and goes in', async () => {
+    const { site, base, guard } = await setup();
     const { sessionToken } = await verify(base);
-    const res = await checkIn(base, sessionToken, undefined, { purpose: 'Delivery / Dispatch', purposeNote: 'Yarn delivery for order 452, to meet the weaving master' });
+    const over = { purpose: 'Delivery / Dispatch', purposeNote: 'Yarn delivery for order 452, to meet the weaving master' };
+    const res = await checkIn(base, sessionToken, undefined, over);
     expect(res.status).toBe(201);
-    expect(res.body.status).toBe('PENDING_APPROVAL');
+    expect(res.body.status).toBe('CHECKED_IN');
 
     const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id } });
-    expect(visit).toMatchObject({ hostId: null, purpose: 'Delivery / Dispatch', purposeNote: 'Yarn delivery for order 452, to meet the weaving master' });
-    const outbox = await ctx.prisma.outbox.findMany({ where: { visitId: visit.id } });
-    expect(outbox.map((o) => o.template)).toEqual(['SELF_CHECKIN_LINK']);
-    expect(outbox[0].vars).toMatchObject({ hostName: 'the security gate' });
-
-    const deskToken = await tokenFor(ctx, reception.id);
-    const desk = { Authorization: `Bearer ${deskToken}` };
-    const live = await http().get('/dashboard/live').set(desk).expect(200);
-    expect(live.body.pending).toEqual([
-      expect.objectContaining({
-        id: visit.id,
-        hostName: 'Security gate',
-        purpose: 'Delivery / Dispatch',
-        purposeNote: 'Yarn delivery for order 452, to meet the weaving master',
-      }),
-    ]);
-    const waiting = await http().get(`/public/invites/${res.body.token}`).expect(200);
-    expect(waiting.body.hostName).toBe('Security gate');
-
-    await http().post(`/visits/${visit.id}/approve`).set(desk).send({}).expect(200);
-    expect((await ctx.prisma.visit.findUniqueOrThrow({ where: { id: visit.id } })).status).toBe('APPROVED');
+    expect((await ctx.prisma.outbox.findMany({ where: { visitId: visit.id } })).map((o) => o.template)).toEqual(['PASS_READY']);
+    const live = await http().get('/dashboard/live').set('Authorization', `Bearer ${await tokenFor(ctx, guard.id)}`).expect(200);
+    expect(live.body.inside).toEqual([expect.objectContaining({ id: visit.id, hostName: 'Security gate', ...over })]);
+    expect(live.body.pending).toEqual([]);
   });
 
   describe('regular parties', () => {
@@ -268,9 +236,9 @@ describe('QR self check-in', () => {
     });
 
     it('a request with a party saves it on the visit and shows it as the company', async () => {
-      const { base, business, site } = await setup();
+      const { base, business, site, host } = await setup();
       const ram = await party(business.id, 'RAM TEXTILES', 'RAM TEX');
-      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId: ram.id, company: 'Ignored' });
+      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id, { partyId: ram.id, company: 'Ignored' });
       expect(res.status).toBe(201);
       const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id }, include: { visitor: true } });
       expect(visit.partyId).toBe(ram.id);
@@ -278,19 +246,19 @@ describe('QR self check-in', () => {
     });
 
     it('when the marka is the party name, the company is just the name', async () => {
-      const { base, business, site } = await setup();
+      const { base, business, site, host } = await setup();
       const p = await party(business.id, 'Shree Fabrics', 'SHREE FABRICS');
-      expect((await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId: p.id })).status).toBe(201);
+      expect((await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id, { partyId: p.id })).status).toBe(201);
       const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id }, include: { visitor: true } });
       expect(visit.visitor.company).toBe('Shree Fabrics');
     });
 
     it('an unknown party, or one from another business, is refused and nothing is saved', async () => {
-      const { base, site } = await setup();
+      const { base, site, host } = await setup();
       const other = await seedBusiness(ctx.prisma);
       const theirs = await party(other.id, 'RAM TEXTILES');
       for (const partyId of [theirs.id, randomUUID()]) {
-        const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { partyId });
+        const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id, { partyId });
         expect(res.status).toBe(422);
         expect(res.body.message).toBe('Please choose your party from the list again.');
       }
@@ -301,52 +269,37 @@ describe('QR self check-in', () => {
   describe('without OTP (the default)', () => {
     const start = (base: string, body: object = {}) => http().post(`${base}/start`).send({ phone: PHONE, ...body });
 
-    it('the visitor sends the request straight away; no SMS goes to the typed number; the gate approves', async () => {
-      const { base, guard, site } = await setup();
-      expect((await http().get(base).expect(200)).body.verifyPhone).toBe(false);
+    it('the visitor goes straight in, and no SMS goes to the typed number', async () => {
+      const { base, host, site } = await setup();
+      const info = (await http().get(base).expect(200)).body;
+      expect(info.verifyPhone).toBe(false);
+      expect(info).not.toHaveProperty('needsApproval');
       const { sessionToken } = (await start(base).expect(200)).body;
-      const res = await checkIn(base, sessionToken, undefined, { purpose: 'Delivery / Dispatch' });
+      const res = await checkIn(base, sessionToken, host.id, { purpose: 'Delivery / Dispatch' });
       expect(res.status).toBe(201);
-      expect(res.body).toMatchObject({ status: 'PENDING_APPROVAL', existing: false });
+      expect(res.body).toMatchObject({ status: 'CHECKED_IN', existing: false });
       expect(ctx.sms.sent).toHaveLength(0);
 
       const visit = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id } });
       expect(await ctx.prisma.outbox.count({ where: { visitId: visit.id, channel: 'SMS' } })).toBe(0);
-      await http().post(`/visits/${visit.id}/approve`).set('Authorization', `Bearer ${await tokenFor(ctx, guard.id)}`).send({}).expect(200);
       const page = await http().get(`/public/invites/${res.body.token}`).expect(200);
-      expect(page.body.status).toBe('APPROVED');
-      expect(page.body.pass).toEqual(expect.any(String));
+      expect(page.body).toMatchObject({ status: 'CHECKED_IN', pass: expect.any(String) });
     });
 
-    it('without approval the visitor must say who they came to meet', async () => {
-      const { base, site, host } = await setup();
-      await ctx.prisma.premisesSetting.update({ where: { premisesId: site.id }, data: { checkinOnApproval: false } });
-      expect((await http().get(base).expect(200)).body.needsApproval).toBe(false);
+    it('the visitor must say who they came to meet', async () => {
+      const { base, site } = await setup();
       const noHost = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
       expect(noHost.status).toBe(422);
       expect(noHost.body.message).toBe('Please choose who you came to meet.');
       expect(await ctx.prisma.visit.count({ where: { premisesId: site.id } })).toBe(0);
-
-      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id);
-      expect(res.body.status).toBe('CHECKED_IN');
-      // Scanning again while inside is refused: the guard checks them out.
-      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id);
-      expect(again.body.error).toBe('REQUEST_OPEN');
     });
 
-    it('with approval (the default) choosing a host stays optional', async () => {
-      const { base } = await setup();
-      expect((await http().get(base).expect(200)).body.needsApproval).toBe(true);
-      const res = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
-      expect(res.body.status).toBe('PENDING_APPROVAL');
-    });
-
-    it('a number with an open request is refused, and the open visit and its link stay as they were', async () => {
-      const { base, site } = await setup();
-      const first = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined);
+    it('a number that is already inside is refused, and the open visit and its link stay as they were', async () => {
+      const { base, site, host } = await setup();
+      const first = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id);
       const before = await ctx.prisma.visit.findFirstOrThrow({ where: { premisesId: site.id } });
 
-      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, undefined, { name: 'Someone Else' });
+      const again = await checkIn(base, (await start(base).expect(200)).body.sessionToken, host.id, { name: 'Someone Else' });
       expect(again.status).toBe(409);
       expect(again.body.error).toBe('REQUEST_OPEN');
       expect(again.body.token).toBeUndefined();
@@ -359,13 +312,13 @@ describe('QR self check-in', () => {
     });
 
     it('a photo is always needed, even when the number has one on file', async () => {
-      const { base, business } = await setup();
+      const { base, business, host } = await setup();
       await ctx.prisma.visitor.create({ data: { businessId: business.id, phone: '+91' + PHONE, name: 'Old Name', photoKey: 'visitors/old.jpg' } });
       const { sessionToken } = (await start(base).expect(200)).body;
       const res = await http()
         .post(`${base}/check-in`)
         .set('x-checkin-session', sessionToken)
-        .send({ name: 'Rahul Verma', purpose: 'Meeting', purposeNote: 'Yarn delivery', consent: true });
+        .send({ name: 'Rahul Verma', purpose: 'Meeting', purposeNote: 'Yarn delivery', hostId: host.id, consent: true });
       expect(res.status).toBe(422);
       expect(res.body.message).toBe('Please take your photo.');
     });

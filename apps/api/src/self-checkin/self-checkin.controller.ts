@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Module, Param, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
-import { ApprovalsModule } from '../approvals/approvals.module';
 import { Public } from '../auth/roles.decorator';
 import { ApiException } from '../common/api-exception';
 import { parseBody, requirePhone } from '../common/parse';
@@ -25,7 +24,7 @@ const checkInBody = z.object({
   purpose: z.string().trim().min(1, 'Please choose the purpose of your visit.').max(60),
   /** What the visit is about, in the visitor's own words. */
   purposeNote: z.string().trim().min(3, 'Please write a little about your visit.').max(300),
-  /** Optional: without it the request goes to the reception desk. */
+  /** Who they came to meet. The service refuses a form without OTP that leaves it out, in words a visitor understands. */
   hostId: z.string().uuid().optional(),
   /** A regular party picked from the list; its name becomes the visitor's company. */
   partyId: z.string().uuid().optional(),
@@ -131,7 +130,6 @@ export class SelfCheckInController {
 }
 
 @Module({
-  imports: [ApprovalsModule],
   controllers: [SelfCheckInController],
   providers: [SelfCheckInService],
 })

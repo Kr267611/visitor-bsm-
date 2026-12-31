@@ -10,7 +10,6 @@ const info = (over: object = {}) => ({
   purposes: ['Meeting', 'Interview'],
   needsLocation: false,
   verifyPhone: false,
-  needsApproval: false,
   partyForm: true,
   status: 'open',
   visitStart: null,
@@ -148,20 +147,13 @@ describe('short QR form for regular parties', () => {
   });
 
   it('a number already inside sees the server’s message', async () => {
-    const message = 'A request from this mobile number is already open here. Please speak to the security guard at the gate.';
+    const message = 'A visit from this mobile number is already open here. Please speak to the security guard at the gate.';
     renderApp('/p/acme/head-office', server({ [`POST ${BASE}/party-check-in`]: () => json(409, { error: 'REQUEST_OPEN', message }) }));
     const user = userEvent.setup();
     await pickParty(user);
     await user.type(screen.getByLabelText('Mobile number'), '9876543210');
     await user.click(screen.getByRole('button', { name: 'Go in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
-  });
-
-  it('where approval is on, it sends a request to the guard instead', async () => {
-    renderApp('/p/acme/head-office', server({ [`GET ${BASE}`]: () => json(200, info({ needsApproval: true })) }));
-    expect(await screen.findByRole('button', { name: 'Send request' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Go in' })).not.toBeInTheDocument();
-    expect(screen.getByText(/guard at the gate will let you in/)).toBeInTheDocument();
   });
 
   it('Other visitor is the full form; the mobile number typed so far stays', async () => {

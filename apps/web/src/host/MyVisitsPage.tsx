@@ -31,7 +31,7 @@ export function MyVisitsPage() {
     <>
       <PageHeader
         title="My visitors"
-        subtitle="People you invited or who came to meet you. Open a name for details and approval."
+        subtitle="People you invited or who came to meet you. Open a name for details."
         actions={inviteButton}
       />
 

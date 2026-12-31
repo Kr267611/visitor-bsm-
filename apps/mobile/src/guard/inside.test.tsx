@@ -10,6 +10,7 @@ const mockSocket = {
     return this;
   },
   disconnect: () => undefined,
+  connect: jest.fn(),
   fire(event: string, payload?: unknown) {
     this.listeners.get(event)?.(payload);
   },
@@ -57,6 +58,16 @@ describe('inside list', () => {
     expect(screen.getAllByText(/Anita Singh/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText('Photo of Visitor a').props.source).toEqual({ uri: 'http://api.test/photos/x' });
   });
+
+  it('server disconnect (expired token) refreshes the session and reconnects', async () => {
+    const s = server({ 'GET /me': () => json(200, { id: 'u' }) });
+    await renderScreen(<InsideList />, s);
+    await screen.findByText('Visitor a');
+    mockSocket.connect.mockClear();
+    await act(async () => mockSocket.fire('disconnect', 'io server disconnect'));
+    await waitFor(() => expect(mockSocket.connect).toHaveBeenCalled(), { timeout: 5000 });
+    expect(s.calls.some((c) => c.key === 'GET /me')).toBe(true);
+  }, 10_000);
 
   it('search filters by name', async () => {
     await renderScreen(<InsideList />, server());

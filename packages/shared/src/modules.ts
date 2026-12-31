@@ -6,7 +6,6 @@ import type { Role } from './types';
  */
 export const MODULES = [
   'dashboard',
-  'approvals',
   'desk',
   'register',
   'visitors',
@@ -20,7 +19,6 @@ export type Module = (typeof MODULES)[number];
 
 export const MODULE_LABEL: Record<Module, string> = {
   dashboard: 'Dashboard',
-  approvals: 'Approvals',
   desk: 'Gate: check-in/out',
   register: 'Gate register',
   visitors: 'My visitors',
@@ -35,14 +33,14 @@ export const MODULE_LABEL: Record<Module, string> = {
 export const ROLE_MODULES: Record<Role, readonly Module[]> = {
   super_admin: [],
   admin: MODULES,
-  security: ['dashboard', 'approvals', 'desk', 'register', 'visitors', 'devices'],
-  reception: ['dashboard', 'approvals', 'desk', 'register', 'visitors', 'parties'],
-  guard: ['approvals', 'desk', 'register'],
+  security: ['dashboard', 'desk', 'register', 'visitors', 'devices'],
+  reception: ['dashboard', 'desk', 'register', 'visitors', 'parties'],
+  guard: ['desk', 'register'],
   employee: ['visitors'],
 };
 
-/** Any one of these opens the live gate feed (waiting, expected and inside lists). */
-export const DESK_FEED_MODULES: readonly Module[] = ['dashboard', 'approvals', 'desk', 'register'];
+/** Any one of these opens the live gate feed (expected and inside lists). */
+export const DESK_FEED_MODULES: readonly Module[] = ['dashboard', 'desk', 'register'];
 
 export function hasAny(modules: readonly string[], wanted: readonly Module[]): boolean {
   return wanted.some((m) => modules.includes(m));
